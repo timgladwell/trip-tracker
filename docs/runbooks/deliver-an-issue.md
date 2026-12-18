@@ -83,7 +83,7 @@ Measured 2026-12-17/18.
 
 - **SHA-256 repos.** trip-tracker and trip-data are SHA-256 repositories.
   Clone them fresh; a SHA-1 local repo can't push. In Actions, use
-  `actions/checkout@v6` with `object-format: sha256` (v4 fails).
+  `actions/checkout@v6` with no options; v4 fails, and v6 has no `object-format` input.
 - **GitHub:** `gh api` works for issues, PRs, sub-issues and Actions logs. The
   `gh` CLI's own auth status reports invalid, but API calls succeed.
 - **Cloudflare's API is unreachable** from the workspace, so every Cloudflare
