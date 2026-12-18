@@ -4,8 +4,23 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Trip tracker</title>
+    <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <h1>Trip tracker</h1>
+    <div id="map" aria-label="Map of the trip"></div>
+    <main id="panel">
+      <p id="status" class="status">Loading…</p>
+      <dl class="figures">
+        <div><dt>Driven</dt><dd id="driven">–</dd></div>
+        <div><dt>Left to go</dt><dd id="remain">–</dd></div>
+      </dl>
+      <button id="unit" type="button">Switch units</button>
+      <h2>Stops</h2>
+      <ol id="stops" class="stops"></ol>
+      <p class="footer">Positions are approximate (about 10 km) and at least an hour old.</p>
+    </main>
+    <script src="/vendor/leaflet/leaflet.js"></script>
+    <script type="module" src="/app.js"></script>
   </body>
 </html>
