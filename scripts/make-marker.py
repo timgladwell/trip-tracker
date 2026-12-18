@@ -32,7 +32,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 LAYERS = ROOT / "art" / "marker"
 IMG = ROOT / "public" / "img"
-SCALE = 3.6            # image px per CSS px: the display scale (#84)
+SCALE = 7.2            # image px per CSS px: the display scale (#84, halved in #86)
 W, H = 360, 190        # image px; shown at W / SCALE x H / SCALE CSS px
 SLEIGH_W = 192
 EAST_SLEIGH_X = 0      # sleigh offset in the east image
