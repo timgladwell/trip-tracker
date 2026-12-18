@@ -174,6 +174,7 @@ function renderMap() {
 // would undo a viewer's pan or zoom.
 function sizeAndFit() {
   const b = fitBounds;
+  fittedWidth = window.innerWidth;
   const h = mapHeightPx(
     boundsAspect([b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]),
     window.innerWidth, window.innerHeight,
@@ -183,10 +184,18 @@ function sizeAndFit() {
   fitKeepingMarkerInside(b);
 }
 
+// Width changes only: iOS Safari fires resize whenever its toolbar shows or
+// hides on scroll (a height-only change), and refitting then would undo a
+// viewer's zoom just for scrolling the page. Rotation changes the width too.
 let resizeTimer;
+let fittedWidth = window.innerWidth;
 function onResize() {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { if (fitBounds) sizeAndFit(); }, 200);
+  resizeTimer = setTimeout(() => {
+    if (!fitBounds || window.innerWidth === fittedWidth) return;
+    fittedWidth = window.innerWidth;
+    sizeAndFit();
+  }, 200);
 }
 window.addEventListener("resize", onResize);
 window.addEventListener("orientationchange", onResize);
