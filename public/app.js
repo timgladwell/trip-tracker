@@ -209,16 +209,16 @@ function renderPanel() {
   $("unit").textContent = unit === "mi" ? "Show km" : "Show miles";
   const visited = new Set((state?.visited ?? []).map((v) => v.id));
   renderStops(visited);
-  renderCow(left);
+  renderCow();
 }
 
 // Self-contained "spherical cow" section (issue #71): public numbers only.
 // Range is straight-line from the fuzzed cell to the route's last point.
-function renderCow(left) {
+function renderCow() {
   const body = $("cow-body");
   const end = route?.line?.length ? route.line[route.line.length - 1] : null;
   const range = hasStarted(state) && end ? Math.round(haversineM(state.latest.cell, end) / 1000) * 1000 : null;
-  const { rocketLines, dinnerLine } = cowLines({ rangeM: range, remainM: left, now: Date.now(), unit });
+  const { rocketLines, dinnerLine } = cowLines({ rangeM: range, now: Date.now(), unit });
   body.replaceChildren();
   const section = (title, lines) => {
     if (!lines.length) return;

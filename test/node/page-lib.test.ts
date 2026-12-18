@@ -243,13 +243,23 @@ describe("spherical cow", () => {
   });
   it("builds the panel lines", () => {
     const now = new Date(2026, 11, 20, 14).getTime();
-    const km = lib.cowLines({ rangeM: 100000, remainM: 360000, now, unit: "km" });
+    // Hand-worked: 40 km straight line x 1.25 = 50 km by road, 4 h to 6 pm = 12.5 km/h (shown as 13).
+    const km = lib.cowLines({ rangeM: 40000, now, unit: "km" });
     expect(km.rocketLines).toHaveLength(3);
-    expect(km.dinnerLine).toContain("90 km/h"); // 360 km in 4 h
+    expect(km.dinnerLine).toContain("13 km/h");
+    expect(km.dinnerLine).toContain("about 50 km straight back by road (estimated)");
     expect(km.dinnerLine).toContain("today");
-    const mi = lib.cowLines({ rangeM: null, remainM: 160934.4, now, unit: "mi" });
-    expect(mi.rocketLines).toEqual([]);
-    expect(mi.dinnerLine).toContain("25 mph"); // 100 mi in 4 h
+    // 128.7475 km straight x 1.25 = 100 mi by road, 4 h = 25 mph.
+    const mi = lib.cowLines({ rangeM: 128747.52, now, unit: "mi" });
+    expect(mi.dinnerLine).toContain("25 mph");
+    expect(mi.dinnerLine).toContain("about 100 mi");
+  });
+  it("shows no dinner line before the trip starts (no current cell)", () => {
+    const now = new Date(2026, 11, 20, 14).getTime();
+    const none = lib.cowLines({ rangeM: null, now, unit: "mi" });
+    expect(none.rocketLines).toEqual([]);
+    expect(none.dinnerLine).toBeNull();
+    expect(lib.cowLines({ rangeM: 0, now, unit: "km" }).dinnerLine).toBeNull();
   });
 });
 

@@ -327,8 +327,16 @@ export function formatDuration(s) {
   return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`;
 }
 
-/** Text lines for the panel. Pure; `now` is ms. Rocket lines are empty when there is no range to cover. */
-export function cowLines({ rangeM, remainM, now, unit }) {
+// Rough road-to-straight-line ratio for the "home by dinner" line. A rough
+// estimate, not a routed distance; #22 plans to use the same factor for new legs.
+export const ROAD_FACTOR = 1.25;
+
+/**
+ * Text lines for the panel. Pure; `now` is ms. `rangeM` is the straight line
+ * from the current cell to the final stop, the same range the rocket uses.
+ * Rocket lines are empty, and there is no dinner line, when there is no range.
+ */
+export function cowLines({ rangeM, now, unit }) {
   const rocket = rocketHome(rangeM);
   const rocketLines = rocket
     ? [
@@ -339,9 +347,13 @@ export function cowLines({ rangeM, remainM, now, unit }) {
       ]
     : [];
   const deadline = nextLocalHour(now);
-  const speed = speedToArrive(remainM, now, deadline);
+  const roadM = rangeM > 0 ? rangeM * ROAD_FACTOR : null;
+  const speed = speedToArrive(roadM, now, deadline);
   const day = new Date(deadline).getDate() === new Date(now).getDate() ? "today" : "tomorrow";
-  const dinnerLine = speed == null ? null : `Home by 6 pm ${day}: average ${formatSpeed(speed, unit)} starting now, no stops.`;
+  const dinnerLine =
+    speed == null
+      ? null
+      : `Home by 6 pm ${day}: average ${formatSpeed(speed, unit)} over about ${formatDistance(roadM, unit)} straight back by road (estimated), no stops.`;
   return { rocketLines, dinnerLine };
 }
 
