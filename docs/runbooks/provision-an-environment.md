@@ -91,8 +91,14 @@ database is `trip-<env>` (the names `wrangler.toml` uses).
    `wrangler.toml`, merged on green CI.
 8. **Deploy** (Claude, or Tim with Run workflow): `Deploy <env>`. It migrates,
    deploys, sets `INGEST_TOKEN` and smoke-checks `/healthz` and `/state`.
-9. **`<ENV>_URL` variable**: the address the deploy printed in its summary,
-   `gh variable set DEV_URL -R $R --env $E` for dev. `Load route` needs it.
+9. **`DEPLOYED_URL` variable** on the `<env>` environment: the address the
+   deploy printed in its summary. Names inside an environment carry no env
+   prefix. `Load route` needs it.
+
+   ```sh
+   gh variable set DEPLOYED_URL -R $R --env $E --body https://trip-tracker-<env>.<subdomain>.workers.dev
+   ```
+
 10. **Load the route**: `Load route (<env>)`, per [load trip data](load-trip-data.md).
 
 ## Post-checks
