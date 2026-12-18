@@ -33,7 +33,7 @@ jobs:
       - name: Apply migrations
         run: npx wrangler d1 migrations apply DB --env dev --remote
       - name: Deploy
-        run: npx wrangler deploy --env dev 2>&1 | tee deploy.log
+        run: npx wrangler deploy --env dev --var GIT_SHA:${{ github.sha }} 2>&1 | tee deploy.log
       - name: Set the Overland ingest token
         env:
           DEV_INGEST_TOKEN: ${{ secrets.DEV_INGEST_TOKEN }}

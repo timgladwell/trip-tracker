@@ -16,9 +16,19 @@ migrations_dir = "migrations"
 [vars]
 DELAY_SECONDS = "0"
 
+# Deployed version id and tag, recorded in each test run (#66). Bindings are not
+# inherited by environments, so [env.dev] repeats it.
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 [env.dev]
 workers_dev = true
-vars = { DELAY_SECONDS = "3600" }
+# TEST_RUNS enables POST /admin/test-run (worker/testrun.ts). Dev only: never
+# set it at the top level or in prod.
+vars = { DELAY_SECONDS = "3600", TEST_RUNS = "on" }
+
+[env.dev.version_metadata]
+binding = "CF_VERSION_METADATA"
 
 # Created by hand in the dashboard (docs/runbooks/provision-an-environment.md),
 # because the CI token is scoped to existing resources and can't create any

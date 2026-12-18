@@ -8,7 +8,7 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: "./wrangler.toml" },
       miniflare: {
-        bindings: { TEST_MIGRATIONS: migrations, INGEST_TOKEN: "test-token" },
+        bindings: { TEST_MIGRATIONS: migrations, INGEST_TOKEN: "test-token", TEST_RUNS: "on" },
         compatibilityDate: "2026-08-22",
       },
     }),
