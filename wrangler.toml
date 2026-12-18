@@ -25,7 +25,9 @@ binding = "CF_VERSION_METADATA"
 workers_dev = true
 # TEST_RUNS enables POST /admin/test-run (worker/testrun.ts). Dev only: never
 # set it at the top level or in prod.
-vars = { DELAY_SECONDS = "3600", TEST_RUNS = "on" }
+# DELAY_SECONDS 0 so a test run shows on the page as it happens; it's applied
+# when /state is read, so changing it needs no reload. Prod keeps 3600 (ADR 0001).
+vars = { DELAY_SECONDS = "0", TEST_RUNS = "on" }
 
 [env.dev.version_metadata]
 binding = "CF_VERSION_METADATA"
