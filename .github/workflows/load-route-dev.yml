@@ -18,11 +18,22 @@ jobs:
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/checkout@v6
-        with:
-          repository: timgladwell/trip-data
-          ssh-key: ${{ secrets.TRIP_DATA_DEPLOY_KEY }}
-          path: trip-data
+      # actions/checkout@v6 fails on this SHA-256 repo over SSH ("mismatched
+      # algorithms: client sha1; server sha256", run 50390309194), though it
+      # works over HTTPS for trip-tracker itself. So: a sha256 repo by hand,
+      # with GitHub's published host key pinned rather than keyscanned.
+      - name: Check out trip-data
+        env:
+          KEY: ${{ secrets.TRIP_DATA_DEPLOY_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/trip-data && chmod 600 ~/.ssh/trip-data
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >> ~/.ssh/known_hosts
+          git init -q --object-format=sha256 trip-data
+          git -C trip-data -c core.sshCommand='ssh -i ~/.ssh/trip-data -o IdentitiesOnly=yes' \
+            fetch -q --depth=1 git@github.com:timgladwell/trip-data.git main
+          git -C trip-data checkout -q FETCH_HEAD
+          rm ~/.ssh/trip-data
       - uses: actions/setup-node@v4
         with:
           node-version: 22
