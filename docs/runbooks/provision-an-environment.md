@@ -17,7 +17,7 @@ database is `trip-<env>` (the names `wrangler.toml` uses).
 ## Pre-checks
 
 - **The gate is approved**: Gate 1 for dev, Gate 2 for prod.
-- **Tim does steps 1 to 4.** Claude never creates resources or tokens and
+- **Tim does steps 1 to 6.** Claude never creates resources or tokens and
   never sees a secret's value.
 - **The account has a `*.workers.dev` subdomain** (Workers & Pages, "Your
   subdomain"). Dev is served from it.
@@ -40,34 +40,46 @@ database is `trip-<env>` (the names `wrangler.toml` uses).
 
    This is under Manage Account → Account API Tokens. The tokens under My
    Profile are user tokens, which can only be scoped to the entire account.
-4. **GitHub secrets**, on the `<env>` environment of `timgladwell/trip-tracker`
-   (the workflows declare `environment: <env>`), from Tim's machine:
+4. **GitHub environment and trip-data deploy key.** Secrets go on the
+   `<env>` environment of `timgladwell/trip-tracker`, since the workflows
+   declare `environment: <env>`. From Tim's machine, create the environment,
+   then a read-only deploy key on trip-data whose private half becomes
+   `TRIP_DATA_DEPLOY_KEY`. Each environment gets its own key. The local copy is
+   deleted on purpose: if it's ever needed again, make a new key and delete
+   the old one on trip-data.
 
    ```sh
    R=timgladwell/trip-tracker; E=dev   # or prod
    gh api -X PUT repos/$R/environments/$E >/dev/null
-   gh secret set CLOUDFLARE_API_TOKEN  -R $R --env $E   # the token from step 3
-   gh secret set CLOUDFLARE_ACCOUNT_ID -R $R --env $E
-   openssl rand -base64 32 | tr -d '\n' | pbcopy        # also into the password manager, for Overland
-   pbpaste | gh secret set "$(echo $E | tr a-z A-Z)_INGEST_TOKEN" -R $R --env $E
-   ```
-
-   Once, for both environments: a read-only deploy key on trip-data, its
-   private half as `TRIP_DATA_DEPLOY_KEY`.
-
-   ```sh
-   ssh-keygen -t ed25519 -N "" -C trip-tracker-actions -f /tmp/trip-data-deploy
-   gh repo deploy-key add /tmp/trip-data-deploy.pub -R timgladwell/trip-data --title "trip-tracker Actions (read-only)"
+   ssh-keygen -t ed25519 -N "" -C "trip-tracker Actions $E" -f /tmp/trip-data-deploy
+   gh repo deploy-key add /tmp/trip-data-deploy.pub -R timgladwell/trip-data --title "trip-tracker Actions $E (read-only)"
    gh secret set TRIP_DATA_DEPLOY_KEY -R $R --env $E < /tmp/trip-data-deploy && rm /tmp/trip-data-deploy*
    ```
 
-5. **Pin the database id** (Claude): a PR putting step 1's id into
+5. **Cloudflare secrets.** `gh secret set` takes only the name and prompts for
+   the value; never put a secret on the command line, where it lands in shell
+   history.
+
+   ```sh
+   gh secret set CLOUDFLARE_API_TOKEN  -R $R --env $E   # paste the token from step 3
+   gh secret set CLOUDFLARE_ACCOUNT_ID -R $R --env $E   # paste the account ID
+   ```
+
+6. **Ingest token.** Generate it in the password manager (32 or more letters
+   and digits; Overland needs it typed on the phone, and the Worker reads it
+   only from the `Authorization: Bearer` header), then paste it at the prompt:
+
+   ```sh
+   gh secret set "$(echo $E | tr a-z A-Z)_INGEST_TOKEN" -R $R --env $E
+   ```
+
+7. **Pin the database id** (Claude): a PR putting step 1's id into
    `wrangler.toml`, merged on green CI.
-6. **Deploy** (Claude, or Tim with Run workflow): `Deploy <env>`. It migrates,
+8. **Deploy** (Claude, or Tim with Run workflow): `Deploy <env>`. It migrates,
    deploys, sets `INGEST_TOKEN` and smoke-checks `/healthz` and `/state`.
-7. **`<ENV>_URL` variable**: the address the deploy printed in its summary,
+9. **`<ENV>_URL` variable**: the address the deploy printed in its summary,
    `gh variable set DEV_URL -R $R --env $E` for dev. `Load route` needs it.
-8. **Load the route**: `Load route (<env>)`, per [load trip data](load-trip-data.md).
+10. **Load the route**: `Load route (<env>)`, per [load trip data](load-trip-data.md).
 
 ## Post-checks
 
