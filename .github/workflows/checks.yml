@@ -12,15 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # actions/checkout fails on this SHA-256 repository ("couldn't find
-      # remote ref <64-hex sha>"; measured on the first run of this workflow,
-      # PR #43), so check out by hand with a SHA-256 clone.
-      - name: Check out (SHA-256 repository)
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
-          git fetch -q --depth 1 origin "${GITHUB_SHA}"
-          git checkout -q FETCH_HEAD
+      # actions/checkout@v4 failed on this SHA-256 repository (PR #43);
+      # v6 supports it with `object-format: sha256`.
+      - uses: actions/checkout@v6
+        with:
+          object-format: sha256
       - uses: actions/setup-node@v4
         with:
           node-version: 22
