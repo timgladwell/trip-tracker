@@ -19,6 +19,7 @@ Keeping the system healthy: upgrades, audits, sizing.
 | --- | --- |
 | [Change a template-derived file](runbooks/change-a-template-derived-file.md) | Changing a file this repo copied from the template |
 | [Load trip data](runbooks/load-trip-data.md) | Turning the trip-data repo's authored route into a route version in D1 |
+| [Deliver an issue](runbooks/deliver-an-issue.md) | Taking an issue from spec to merged PR with a subagent: review, privacy check, CI-gated merge |
 
 ## Provisioning
 
