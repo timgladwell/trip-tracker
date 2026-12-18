@@ -20,3 +20,6 @@ h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .stops li.leg-progress { display: flex; align-items: center; gap: .6rem; font-size: .85rem; color: #555; border-bottom: 0; padding: .1rem 0 .1rem 1.4em; }
 .stops li.leg-progress::before { content: none; }
 .stops li.leg-progress progress { flex: 0 0 40%; height: .6rem; accent-color: #2563eb; }
+.build { margin-top: .4rem; }
+.build a { color: inherit; }
+.build svg { vertical-align: -.2em; fill: currentColor; margin-right: .25em; }
