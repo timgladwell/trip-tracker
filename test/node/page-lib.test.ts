@@ -252,3 +252,22 @@ describe("spherical cow", () => {
     expect(mi.dinnerLine).toContain("25 mph"); // 100 mi in 4 h
   });
 });
+
+describe("fitPadding", () => {
+  const map = { width: 393, height: 600 };
+  const pad = { left: 24, top: 24, right: 24, bottom: 24 };
+  it("keeps the padding when every box fits", () => {
+    expect(lib.fitPadding(map, [{ left: 30, top: 30, right: 200, bottom: 100 }], pad)).toEqual(pad);
+  });
+  it("grows only the overflowing sides, by the overflow plus 8 px", () => {
+    const out = lib.fitPadding(map, [
+      { left: -20, top: 10, right: 80, bottom: 90 },
+      { left: 300, top: 500, right: 400, bottom: 610 },
+    ], pad);
+    expect(out).toEqual({ left: 24 + 20 + 8, top: 24, right: 24 + 7 + 8, bottom: 24 + 10 + 8 });
+  });
+  it("takes the larger of two boxes on one side", () => {
+    const out = lib.fitPadding(map, [{ left: -5, top: 0, right: 9, bottom: 9 }, { left: -40, top: 0, right: 9, bottom: 9 }], pad);
+    expect(out.left).toBe(24 + 40 + 8);
+  });
+});

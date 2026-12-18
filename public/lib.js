@@ -230,15 +230,15 @@ export function sleighPose(bearing) {
 }
 
 // The position image: a reindeer pulling the sleigh, drawn by scripts/make-marker.py
-// at 2.4x the display size. `anchor` is the reindeer's nose in CSS px, copied from
+// at 3.6x the display size (art/marker/anchors.json "scale"). `anchor` is the reindeer's nose in CSS px, copied from
 // art/marker/anchors.json (the script measures it); the image is placed and
 // tilted about that point, so the nose is the (fuzzed) location. Rerun the
 // script and update these numbers together; test/node/page-lib.test.ts checks
 // they match anchors.json.
 export const MARKER = {
-  size: [150, 79],
-  east: { src: "/img/marker.webp", anchor: [143.3, 35] },
-  west: { src: "/img/marker-west.webp", anchor: [6.7, 35] },
+  size: [100, 53],
+  east: { src: "/img/marker.webp", anchor: [95.6, 23.3] },
+  west: { src: "/img/marker-west.webp", anchor: [4.4, 23.3] },
 };
 
 /**
@@ -343,4 +343,24 @@ export function cowLines({ rangeM, remainM, now, unit }) {
   const day = new Date(deadline).getDate() === new Date(now).getDate() ? "today" : "tomorrow";
   const dinnerLine = speed == null ? null : `Home by 6 pm ${day}: average ${formatSpeed(speed, unit)} starting now, no stops.`;
   return { rocketLines, dinnerLine };
+}
+
+/**
+ * Padding for fitting the map so the marker and its label stay inside it.
+ * `map` is the map's {width, height}; `boxes` are on-screen boxes
+ * {left, top, right, bottom} in map-container px (the marker as drawn,
+ * rotated, and the label); `pad` is the padding in use
+ * {left, top, right, bottom}. Each side whose box spills outside the map
+ * grows by the overflow plus `margin`, so a phone keeps as much route as
+ * the marker allows; sides that fit keep their padding.
+ */
+export function fitPadding(map, boxes, pad, margin = 8) {
+  const out = { ...pad };
+  for (const b of boxes) {
+    if (b.left < 0) out.left = Math.max(out.left, pad.left - b.left + margin);
+    if (b.top < 0) out.top = Math.max(out.top, pad.top - b.top + margin);
+    if (b.right > map.width) out.right = Math.max(out.right, pad.right + b.right - map.width + margin);
+    if (b.bottom > map.height) out.bottom = Math.max(out.bottom, pad.bottom + b.bottom - map.height + margin);
+  }
+  return out;
 }

@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, haversineM, cowLines,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, fitPadding, haversineM, cowLines,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -72,6 +72,33 @@ function sleighHtml(heading) {
   };
 }
 
+// Fit the route, then refit with extra padding on any side where the marker
+// or its label spills outside the map (the position is often at the route's
+// edge). The boxes are measured on screen, rotated as drawn; each refit moves
+// the marker, so measure again, a few times at most.
+function fitKeepingMarkerInside(b) {
+  let pad = { left: 24, top: 24, right: 24, bottom: 24 };
+  const fit = () => map.fitBounds(b, {
+    paddingTopLeft: [pad.left, pad.top], paddingBottomRight: [pad.right, pad.bottom],
+    maxZoom: 12, animate: false,
+  });
+  fit();
+  const els = [...document.querySelectorAll("#map img[src^='/img/marker'], #map .here-label")];
+  if (!els.length) return;
+  const size = map.getSize();
+  for (let i = 0; i < 3; i++) {
+    const m = $("map").getBoundingClientRect();
+    const boxes = els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left - m.left, top: r.top - m.top, right: r.right - m.left, bottom: r.bottom - m.top };
+    });
+    const next = fitPadding({ width: size.x, height: size.y }, boxes, pad);
+    if (JSON.stringify(next) === JSON.stringify(pad)) return;
+    pad = next;
+    fit();
+  }
+}
+
 function renderMap() {
   layers.clearLayers();
   const visited = new Set((state?.visited ?? []).map((v) => v.id));
@@ -112,7 +139,7 @@ function renderMap() {
   if (state?.latest) {
     const c = state.latest.cell;
     L.circle(c, { radius: FUZZ_RADIUS_M, color: "#c0392b", weight: 2, fillOpacity: 0.2 }).addTo(layers);
-    // Art is 2.4x the shown size for sharp high-DPI screens. The reindeer's nose
+    // Art is 3.6x the shown size for sharp high-DPI screens. The reindeer's nose
     // marks the centre of the fuzzed cell, not a precise position.
     const sleigh = sleighHtml(headingDeg(state, route));
     L.marker(c, {
@@ -142,7 +169,7 @@ function renderMap() {
     );
     $("map").style.height = `${h}px`;
     map.invalidateSize();
-    map.fitBounds(b, { padding: [24, 24], maxZoom: 12 });
+    fitKeepingMarkerInside(b);
     fitted = true;
   }
 }
