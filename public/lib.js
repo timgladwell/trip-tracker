@@ -209,18 +209,22 @@ export function headingDeg(state, route) {
   return trailBearing(state?.trail);
 }
 
+// Steepest the sleigh tilts, in degrees. A cartoon on a map, not a compass:
+// steep enough to read as climbing or descending, never standing on end.
+export const MAX_TILT_DEG = 45;
+
 /**
- * Pose of the east-facing sleigh for a bearing. Eastbound [0, 180) is not
- * mirrored (due north, 0, counts as eastbound); westbound [180, 360) is
- * mirrored (due south, 180, counts as westbound). `tiltDeg` is a CSS rotate
- * (positive = clockwise) clamped to +-30, and is applied in the image's own
- * frame, i.e. `scaleX(-1) rotate(tilt)` when mirrored, so north-west points
- * up-left and south-west down-left. Null: default pose.
+ * Pose for a bearing (degrees clockwise from north). Eastbound [0, 180) uses
+ * the east-facing image; westbound [180, 360) uses the west-facing one (a
+ * separate image, so the people keep their seats once the real art lands).
+ * `tiltDeg` is a screen-space CSS rotate (positive = clockwise), clamped to
+ * +-MAX_TILT_DEG: north-east and north-west both point up, south-east and
+ * south-west both point down. Null: east-facing, level.
  */
 export function sleighPose(bearing) {
-  if (bearing == null || !Number.isFinite(bearing)) return { mirror: false, tiltDeg: 0 };
+  if (bearing == null || !Number.isFinite(bearing)) return { west: false, tiltDeg: 0 };
   const b = ((bearing % 360) + 360) % 360;
-  const clamp = (t) => Math.max(-30, Math.min(30, t));
-  const mirror = b >= 180;
-  return { mirror, tiltDeg: clamp(mirror ? 270 - b : b - 90) + 0 };
+  const clamp = (t) => Math.max(-MAX_TILT_DEG, Math.min(MAX_TILT_DEG, t));
+  const west = b >= 180;
+  return { west, tiltDeg: clamp(west ? b - 270 : b - 90) + 0 };
 }

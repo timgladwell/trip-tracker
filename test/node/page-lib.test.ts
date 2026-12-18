@@ -148,16 +148,17 @@ describe("heading and sleigh pose", () => {
   });
   it("poses the sleigh", () => {
     const p = (b: number | null) => lib.sleighPose(b);
-    expect(p(0)).toEqual({ mirror: false, tiltDeg: -30 });
-    expect(p(45)).toEqual({ mirror: false, tiltDeg: -30 });
-    expect(p(90)).toEqual({ mirror: false, tiltDeg: 0 });
-    expect(p(135)).toEqual({ mirror: false, tiltDeg: 30 });
-    expect(p(180)).toEqual({ mirror: true, tiltDeg: 30 });
-    expect(p(225)).toEqual({ mirror: true, tiltDeg: 30 });
-    expect(p(270)).toEqual({ mirror: true, tiltDeg: 0 });
-    expect(p(315)).toEqual({ mirror: true, tiltDeg: -30 });
-    expect(p(null)).toEqual({ mirror: false, tiltDeg: 0 });
+    expect(lib.MAX_TILT_DEG).toBe(45);
+    expect(p(0)).toEqual({ west: false, tiltDeg: -45 });
+    expect(p(45)).toEqual({ west: false, tiltDeg: -45 }); // north-east: nose up-right
+    expect(p(90)).toEqual({ west: false, tiltDeg: 0 });
+    expect(p(135)).toEqual({ west: false, tiltDeg: 45 }); // south-east: nose down-right
+    expect(p(180)).toEqual({ west: true, tiltDeg: -45 });
+    expect(p(225)).toEqual({ west: true, tiltDeg: -45 }); // south-west: nose down-left
+    expect(p(270)).toEqual({ west: true, tiltDeg: 0 });
+    expect(p(315)).toEqual({ west: true, tiltDeg: 45 }); // north-west: nose up-left
+    expect(p(null)).toEqual({ west: false, tiltDeg: 0 });
     expect(p(80).tiltDeg).toBe(-10);
-    expect(p(260).tiltDeg).toBe(10);
+    expect(p(260).tiltDeg).toBe(-10);
   });
 });
