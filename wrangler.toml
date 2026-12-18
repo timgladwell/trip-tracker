@@ -1,0 +1,42 @@
+name = "trip-tracker"
+main = "worker/index.ts"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Local development database (wrangler dev --local, tests)
+[[d1_databases]]
+binding = "DB"
+database_name = "trip-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+DELAY_SECONDS = "0"
+
+[env.dev]
+workers_dev = true
+vars = { DELAY_SECONDS = "3600" }
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "trip-dev"
+database_id = "REPLACE_AT_GATE_1"
+migrations_dir = "migrations"
+
+[env.prod]
+workers_dev = false
+vars = { DELAY_SECONDS = "3600" }
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "trip-prod"
+database_id = "REPLACE_AT_GATE_2"
+migrations_dir = "migrations"
+
+# Gate 2: Tim attaches the custom domain; do not enable without approval
+# [[env.prod.routes]]
+# pattern = "trip.zerpzorp.com"
+# custom_domain = true

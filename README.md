@@ -1,11 +1,10 @@
 # trip-tracker
 
-How're we doing on our road trip?
+Cloudflare Worker that receives location pings, stores them in D1 and serves a trip map page.
 
-# data source
+- `npm install`
+- `npm test` runs the Workers test suite against a local D1 database.
+- `npm run dev` starts `wrangler dev --local` on the build machine.
+- Design: [docs/design.md](docs/design.md)
 
-Routing information and more are kept separately. See [a file we'll create later]() for specifications.
-
-# development process
-
-<img width="678" height="680" alt="image" src="https://github.com/user-attachments/assets/861afa92-5f2f-473f-b1e9-a11043f413da" />
+No Cloudflare access needed for local work.
