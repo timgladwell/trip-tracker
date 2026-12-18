@@ -1,11 +1,13 @@
 # Deploys the dev environment (Gate 1, #13). The Worker and the `trip-dev` D1
 # database already exist (created by hand: docs/runbooks/provision-an-environment.md);
-# the token can change them but not create anything. Manual only until the
-# first run is proven; it then moves to running on every merge to main.
+# the token can change them but not create anything. Runs on every merge to
+# main (Gate 1 approved this, #13), or by hand.
 #
 # Migrations run before deploy, so new code never meets an old schema.
 name: Deploy dev
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
