@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, fitPadding, haversineM, cowLines,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthForZoom, markerAtWidth, fitPadding, haversineM, cowLines,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -64,12 +64,14 @@ function reached(stop, visited) {
 // the reindeer faces, clear of the sleigh trailing behind.
 function sleighHtml(heading) {
   const { west, tiltDeg } = sleighPose(heading);
-  const s = west ? MARKER.west : MARKER.east;
+  const M = markerAtWidth(markerWidthForZoom(map.getZoom()));
+  const s = west ? M.west : M.east;
   const origin = `${s.anchor[0]}px ${s.anchor[1]}px`;
   return {
     west,
     anchor: s.anchor,
-    html: `<img src="${s.src}" width="${MARKER.size[0]}" height="${MARKER.size[1]}" alt="" style="transform-origin: ${origin}; transform: rotate(${tiltDeg}deg)">`,
+    size: M.size,
+    html: `<img src="${s.src}" width="${M.size[0]}" height="${M.size[1]}" alt="" style="transform-origin: ${origin}; transform: rotate(${tiltDeg}deg)">`,
   };
 }
 
@@ -100,7 +102,21 @@ function fitKeepingMarkerInside(b) {
   }
 }
 
+function sleighIcon(s) {
+  return L.divIcon({ className: "", html: s.html, iconSize: s.size, iconAnchor: s.anchor });
+}
+
+// The marker's size follows the zoom (#88). Redrawn in place, no refit; this
+// also fires inside fitBounds, so the fit loop measures the size it lands on.
+let sleighMarker = null;
+let sleighHeading = null;
+function resizeSleigh() {
+  if (sleighMarker) sleighMarker.setIcon(sleighIcon(sleighHtml(sleighHeading)));
+}
+map.on("zoomend", resizeSleigh);
+
 function renderMap() {
+  sleighMarker = null;
   layers.clearLayers();
   const visited = new Set((state?.visited ?? []).map((v) => v.id));
   const bounds = [];
@@ -143,14 +159,8 @@ function renderMap() {
     // Art is 7.2x the shown size for sharp high-DPI screens. The reindeer's nose
     // marks the centre of the fuzzed cell, not a precise position.
     const sleigh = sleighHtml(headingDeg(state, route));
-    L.marker(c, {
-      interactive: false,
-      icon: L.divIcon({
-        className: "",
-        html: sleigh.html,
-        iconSize: MARKER.size, iconAnchor: sleigh.anchor,
-      }),
-    }).addTo(layers);
+    sleighMarker = L.marker(c, { interactive: false, icon: sleighIcon(sleigh) }).addTo(layers);
+    sleighHeading = headingDeg(state, route);
     const text = state.latest.region?.name ?? "About here";
     L.marker(c, {
       interactive: false,
