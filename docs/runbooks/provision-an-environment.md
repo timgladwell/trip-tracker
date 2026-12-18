@@ -84,22 +84,22 @@ database is `trip-<env>` (the names `wrangler.toml` uses).
    only from the `Authorization: Bearer` header), then paste it at the prompt:
 
    ```sh
-   gh secret set "$(echo $E | tr a-z A-Z)_INGEST_TOKEN" -R $R --env $E
+   gh secret set INGEST_TOKEN -R $R --env $E
    ```
 
 7. **Pin the database id** (Claude): a PR putting step 1's id into
    `wrangler.toml`, merged on green CI.
-8. **Deploy** (Claude, or Tim with Run workflow): `Deploy <env>`. It migrates,
+8. **Deploy** (Claude, or Tim with Run workflow): `Deploy`, environment `<env>`. It migrates,
    deploys, sets `INGEST_TOKEN` and smoke-checks `/healthz` and `/state`.
 9. **`DEPLOYED_URL` variable** on the `<env>` environment: the address the
    deploy printed in its summary. Names inside an environment carry no env
-   prefix. `Load route` needs it.
+   prefix. `Load route` and the smoke check need it. For prod, set it to `https://trip.zerpzorp.com` once the domain is attached.
 
    ```sh
    gh variable set DEPLOYED_URL -R $R --env $E --body https://trip-tracker-<env>.<subdomain>.workers.dev
    ```
 
-10. **Load the route**: `Load route (<env>)`, per [load trip data](load-trip-data.md).
+10. **Load the route**: `Load route`, environment `<env>`, per [load trip data](load-trip-data.md).
 
 ## Post-checks
 
