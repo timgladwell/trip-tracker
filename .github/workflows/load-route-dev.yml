@@ -18,13 +18,10 @@ jobs:
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v6
-        with:
-          object-format: sha256
       - uses: actions/checkout@v6
         with:
           repository: timgladwell/trip-data
           ssh-key: ${{ secrets.TRIP_DATA_DEPLOY_KEY }}
-          object-format: sha256
           path: trip-data
       - uses: actions/setup-node@v4
         with:

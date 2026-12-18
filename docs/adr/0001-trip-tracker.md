@@ -235,7 +235,7 @@ wrangler.toml  env.dev (workers.dev) and env.prod (trip.zerpzorp.com), each with
 
 **Limits on what touches Cloudflare**
 
-- Tim creates each environment's Worker and D1 database by hand. The GitHub Actions API token is scoped to those two resources: it can deploy, migrate and load data, but can't create, delete or reach anything else, and has no zone or DNS permissions. Letting CI create resources would need an Admin token, and a mistake with one could reach the zerpzorp.com setup, which we can't easily rebuild.
+- Tim creates each environment's Worker and D1 database by hand. The GitHub Actions API token can deploy only that Worker, and can read and write D1 data (Cloudflare scopes D1 only account-wide). It can't create or delete anything and has no zone or DNS permissions. Letting CI create resources would need an Admin token, and a mistake with one could reach the zerpzorp.com setup, which we can't easily rebuild.
 - The dev environment uses only a `workers.dev` address, so it never touches the zerpzorp.com zone.
 - Attaching `trip.zerpzorp.com` to the prod Worker is the only step that changes the zone. It’s done once, at Gate 2 (see `CLAUDE.md`, Boundaries), and only adds the one hostname. No existing DNS records are changed.
 - Claude never creates Cloudflare tokens, never changes zone settings, and doesn’t run `wrangler` against Cloudflare outside the steps a gate approved.

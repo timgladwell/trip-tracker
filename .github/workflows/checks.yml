@@ -12,11 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # actions/checkout@v4 failed on this SHA-256 repository (PR #43);
-      # v6 supports it with `object-format: sha256`.
+      # actions/checkout@v6 works on this SHA-256 repo with no options (measured,
+      # Deploy dev run 50383937444); v4 failed on it (PR #43).
       - uses: actions/checkout@v6
-        with:
-          object-format: sha256
       - uses: actions/setup-node@v4
         with:
           node-version: 22
