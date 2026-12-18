@@ -86,10 +86,13 @@ function fitKeepingMarkerInside(b) {
     maxZoom: 12, animate: false,
   });
   fit();
-  const els = [...document.querySelectorAll("#map img[src^='/img/marker'], #map .here-label")];
-  if (!els.length) return;
+  // Query the elements on every pass: a refit that changes the zoom redraws
+  // the marker (setIcon on zoomend, #88), replacing its <img>.
+  const query = () => [...document.querySelectorAll("#map img[src^='/img/marker'], #map .here-label")];
+  if (!query().length) return;
   const size = map.getSize();
   for (let i = 0; i < 3; i++) {
+    const els = query();
     const m = $("map").getBoundingClientRect();
     const boxes = els.map((e) => {
       const r = e.getBoundingClientRect();
