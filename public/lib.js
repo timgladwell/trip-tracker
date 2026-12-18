@@ -241,6 +241,32 @@ export const MARKER = {
   west: { src: "/img/marker-west.webp", anchor: [2.2, 11.7] },
 };
 
+// Display width (CSS px) of the marker by map zoom: small when the whole trip
+// is in view (it would cover too much map on a phone), large when zoomed in so
+// the faces are recognisable (#88). Interpolated between entries, clamped at
+// both ends. Tune the numbers here only.
+export const MARKER_WIDTH_BY_ZOOM = [[6, 50], [8, 75], [10, 100], [12, 120]];
+
+export function markerWidthForZoom(zoom, table = MARKER_WIDTH_BY_ZOOM) {
+  if (!Number.isFinite(zoom) || zoom <= table[0][0]) return table[0][1];
+  for (let i = 1; i < table.length; i++) {
+    const [z1, w1] = table[i];
+    if (zoom <= z1) {
+      const [z0, w0] = table[i - 1];
+      return w0 + ((w1 - w0) * (zoom - z0)) / (z1 - z0);
+    }
+  }
+  return table[table.length - 1][1];
+}
+
+/** MARKER scaled to `width` CSS px wide: size and nose anchors scale together. */
+export function markerAtWidth(width) {
+  const f = width / MARKER.size[0];
+  const sc = (v) => Math.round(v * f * 10) / 10;
+  const side = (m) => ({ src: m.src, anchor: [sc(m.anchor[0]), sc(m.anchor[1])] });
+  return { size: [sc(MARKER.size[0]), sc(MARKER.size[1])], east: side(MARKER.east), west: side(MARKER.west) };
+}
+
 /**
  * The leg to show by default in the stop list: `from` and `to` are indexes
  * into `stops` (ordered, each with routeM), `doneM` of `lengthM` driven.

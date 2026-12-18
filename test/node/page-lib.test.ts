@@ -281,3 +281,23 @@ describe("fitPadding", () => {
     expect(out.left).toBe(24 + 40 + 8);
   });
 });
+
+describe("marker size by zoom", () => {
+  it("looks up the table, interpolating and clamping", () => {
+    expect(lib.markerWidthForZoom(3)).toBe(50);
+    expect(lib.markerWidthForZoom(6)).toBe(50);
+    expect(lib.markerWidthForZoom(7)).toBe(62.5);
+    expect(lib.markerWidthForZoom(8)).toBe(75);
+    expect(lib.markerWidthForZoom(9)).toBe(87.5);
+    expect(lib.markerWidthForZoom(10)).toBe(100);
+    expect(lib.markerWidthForZoom(16)).toBe(120);
+    expect(lib.markerWidthForZoom(NaN)).toBe(50);
+  });
+  it("scales size and nose anchors together", () => {
+    const m = lib.markerAtWidth(100);
+    expect(m.size[0]).toBe(100);
+    expect(m.east.anchor[0]).toBeCloseTo(lib.MARKER.east.anchor[0] * 2, 1);
+    expect(m.west.anchor[1]).toBeCloseTo(lib.MARKER.west.anchor[1] * 2, 1);
+    expect(lib.markerAtWidth(50)).toEqual(lib.MARKER);
+  });
+});
