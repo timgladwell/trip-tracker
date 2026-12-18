@@ -1,0 +1,6 @@
+[
+  { "id": "home", "name": "Home", "kind": "stop", "south": 40.52, "west": -82.05, "north": 40.68, "east": -81.8 },
+  { "id": "base-a", "name": "Base A", "kind": "stop", "south": 41.42, "west": -81.1, "north": 41.58, "east": -80.9 },
+  { "id": "base-b", "name": "Base B", "kind": "stop", "south": 42.31, "west": -80.2, "north": 42.69, "east": -79.8 },
+  { "id": "stop-c", "name": "Stop C", "kind": "place", "south": 42.5, "west": -80.05, "north": 42.6, "east": -79.9 }
+]
