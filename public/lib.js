@@ -89,3 +89,75 @@ export function statusSentence(state, now = Date.now()) {
   if (ahead) return `Somewhere on the road before ${ahead}`;
   return "Somewhere on the road";
 }
+
+/**
+ * Drop the segments of `line` whose midpoint lies within `thresholdM` of the
+ * midpoint of an earlier kept segment, so a stretch driven twice (out and back)
+ * is drawn once. Returns runs of consecutive kept segments, each a polyline
+ * (Leaflet accepts the array of runs as one multi-polyline). Midpoints go into
+ * a grid hash of `thresholdM` cells, so it is linear in the line's length.
+ */
+export function dedupeLine(line, thresholdM = 200) {
+  if (!line || line.length < 2) return line && line.length ? [line] : [];
+  const lat0 = line[0][0];
+  const kx = 111320 * Math.cos(rad(lat0));
+  const ky = 111320;
+  const grid = new Map();
+  const runs = [];
+  let run = null;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1];
+    const b = line[i];
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const cx = Math.floor((mid[1] * kx) / thresholdM);
+    const cy = Math.floor((mid[0] * ky) / thresholdM);
+    let dup = false;
+    for (let dx = -1; dx <= 1 && !dup; dx++) {
+      for (let dy = -1; dy <= 1 && !dup; dy++) {
+        const hits = grid.get(`${cx + dx},${cy + dy}`);
+        if (hits && hits.some((m) => haversineM(m, mid) <= thresholdM)) dup = true;
+      }
+    }
+    if (dup) {
+      run = null;
+      continue;
+    }
+    const key = `${cx},${cy}`;
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key).push(mid);
+    if (!run) {
+      run = [a];
+      runs.push(run);
+    }
+    run.push(b);
+  }
+  return runs;
+}
+
+/**
+ * Stop list for display: consecutive entries with the same name become one,
+ * ticked if either occurrence is reached. `isReached(stop)` decides per entry.
+ */
+export function collapseStops(stops, isReached) {
+  const out = [];
+  for (const s of stops ?? []) {
+    const done = !!isReached(s);
+    const last = out[out.length - 1];
+    if (last && last.name === s.name) last.reached = last.reached || done;
+    else out.push({ name: s.name, reached: done });
+  }
+  return out;
+}
+
+/** Aspect ratio (width / height, on the ground) of a lat/lon box [[s, w], [n, e]]. */
+export function boundsAspect(sw, ne) {
+  const h = Math.abs(ne[0] - sw[0]);
+  const w = Math.abs(ne[1] - sw[1]) * Math.cos(rad((sw[0] + ne[0]) / 2));
+  return h > 0 ? w / h : Infinity;
+}
+
+/** Map height in px: what the route's aspect wants at this width, within 45-70% of the viewport. */
+export function mapHeightPx(aspect, viewportW, viewportH) {
+  const want = Number.isFinite(aspect) && aspect > 0 ? viewportW / aspect : Infinity;
+  return Math.round(Math.max(0.45 * viewportH, Math.min(0.7 * viewportH, want)));
+}

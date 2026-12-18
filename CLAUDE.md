@@ -53,6 +53,9 @@ children.
 - The build runs in a cloud workspace, not on Tim's machine, so the
   `claude -w` instructions in CONTRIBUTING.md don't apply. Parallel work uses
   `git worktree` in the sibling `trip-tracker.worktrees/` directory instead.
+- **Parallel local servers collide.** Each task that runs `wrangler dev`
+  uses its own `--port` and `--persist-to` directory, and stops only the
+  servers it started (by port), never `pkill -f "wrangler dev"`.
 - Implementation tasks go to subagents (Sonnet for most, Haiku for mechanical
   work) with a short spec: the issue, the files, and a test that must pass.
 

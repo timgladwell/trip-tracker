@@ -1,4 +1,7 @@
-import { chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted } from "./lib.js";
+import {
+  chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
+  dedupeLine, collapseStops, boundsAspect, mapHeightPx,
+} from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const FUZZ_RADIUS_M = 5500;
@@ -58,11 +61,12 @@ function renderMap() {
     const cur = cursorM(state);
     const style = { color: "#2563eb", weight: 4 };
     if (cur == null || !hasStarted(state)) {
-      L.polyline(route.line, { ...style, dashArray: "8 8", opacity: 0.7 }).addTo(layers);
+      L.polyline(dedupeLine(route.line), { ...style, dashArray: "8 8", opacity: 0.7 }).addTo(layers);
     } else {
       const { behind, ahead } = splitLine(route.line, cur, route.totalM);
       if (behind.length > 1) L.polyline(behind, style).addTo(layers);
-      if (ahead.length > 1) L.polyline(ahead, { ...style, dashArray: "8 8", opacity: 0.7 }).addTo(layers);
+      // Out-and-back stretches would draw dashes over dashes and read as solid.
+      if (ahead.length > 1) L.polyline(dedupeLine(ahead), { ...style, dashArray: "8 8", opacity: 0.7 }).addTo(layers);
     }
     bounds.push(...route.line);
   }
@@ -101,7 +105,14 @@ function renderMap() {
   }
 
   if (!fitted && bounds.length) {
-    map.fitBounds(L.latLngBounds(bounds), { padding: [20, 20] });
+    const b = L.latLngBounds(bounds);
+    const h = mapHeightPx(
+      boundsAspect([b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]),
+      window.innerWidth, window.innerHeight,
+    );
+    $("map").style.height = `${h}px`;
+    map.invalidateSize();
+    map.fitBounds(b, { padding: [24, 24], maxZoom: 12 });
     fitted = true;
   }
 }
@@ -109,16 +120,17 @@ function renderMap() {
 function renderPanel() {
   $("status").textContent = statusSentence(state);
   $("driven").textContent = formatDistance(state?.drivenM, unit);
-  $("remain").textContent =
-    state?.remainM == null ? "unknown" : "about " + formatDistance(state.remainM, unit);
+  // Before the trip there is no progress, so the whole route is left to go.
+  const left = hasStarted(state) ? state?.remainM : (state?.remainM ?? state?.totalM ?? route?.totalM);
+  $("remain").textContent = left == null ? "unknown" : "about " + formatDistance(left, unit);
   $("unit").textContent = unit === "mi" ? "Show km" : "Show miles";
   const visited = new Set((state?.visited ?? []).map((v) => v.id));
   const list = $("stops");
   list.replaceChildren();
-  for (const s of route?.stops ?? []) {
+  for (const s of collapseStops(route?.stops, (st) => reached(st, visited))) {
     const li = document.createElement("li");
     li.textContent = s.name;
-    if (reached(s, visited)) li.className = "visited";
+    if (s.reached) li.className = "visited";
     list.append(li);
   }
 }
