@@ -77,7 +77,7 @@ function isoLocal(ms) {
   return new Date(ms - 5 * 3600e3).toISOString().slice(0, 19) + '-05:00';
 }
 
-function gpx(name, segments) {
+function gpx(name, segments, { timed = true } = {}) {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="trip-tracker make-fixtures" xmlns="http://www.topografix.com/GPX/1/1">',
@@ -89,7 +89,7 @@ function gpx(name, segments) {
     if (seg.late) lines.push('      <desc>late</desc>');
     for (const p of seg.points) {
       lines.push(`      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}">`);
-      lines.push(`        <time>${isoLocal(START_MS + p.t * 1000)}</time>`);
+      if (timed) lines.push(`        <time>${isoLocal(START_MS + p.t * 1000)}</time>`);
       if (p.motion !== 'driving') {
         lines.push(`        <extensions><motion>${p.motion}</motion></extensions>`);
       }
@@ -152,7 +152,92 @@ function lateBatch() {
   return gpx('late-batch', s.segments);
 }
 
+// ---- Alternate-route cases (#38) -------------------------------------------------------
+// Planned routes run due east on a flat local grid (x km east, n km north of ALT_ORIGIN, which
+// is the centre of a public cell), so "n km away from the plan" is exact. Tracks are resampled
+// at 1 km of arc, like fine-grid fixes. The GPX has no <time>: replay.mjs synthesizes 90 km/h
+// from --start, so scripts/check-alt-routes.sh can place the trip just before "now".
+
+const ALT_ORIGIN = { lat: 43.05, lon: -81.055 };
+const KM_PER_DEG = (EARTH_RADIUS_M * Math.PI) / 180 / 1000;
+const altPoint = (x, n) => ({
+  lat: ALT_ORIGIN.lat + n / KM_PER_DEG,
+  lon: ALT_ORIGIN.lon + x / (KM_PER_DEG * Math.cos((ALT_ORIGIN.lat * Math.PI) / 180)),
+});
+
+// Waypoints [x, n] in km -> points every 1 km of arc along the polyline.
+function altTrack(waypoints) {
+  const pts = [];
+  let carry = 0;
+  pts.push(altPoint(...waypoints[0]));
+  for (let i = 1; i < waypoints.length; i++) {
+    const [x0, n0] = waypoints[i - 1];
+    const [x1, n1] = waypoints[i];
+    const len = Math.hypot(x1 - x0, n1 - n0);
+    for (let d = 1 - carry; d <= len + 1e-9; d += 1) {
+      pts.push(altPoint(x0 + ((x1 - x0) * d) / len, n0 + ((n1 - n0) * d) / len));
+    }
+    carry = (carry + len) % 1;
+  }
+  return gpx('alt', [{ late: false, points: pts.map((p, i) => ({ ...p, t: i * DRIVE_STEP_S, motion: 'driving' })) }], {
+    timed: false,
+  }).replace('<name>alt</name>', '<name>__NAME__</name>');
+}
+const altGpx = (name, waypoints) => altTrack(waypoints).replace('__NAME__', name);
+
+const lineJson = (xs, n = 0) =>
+  JSON.stringify({
+    type: 'Feature',
+    properties: {},
+    geometry: { type: 'LineString', coordinates: xs.map((x) => { const p = altPoint(x, n); return [+p.lon.toFixed(6), +p.lat.toFixed(6)]; }) },
+  });
+const altBox = (id, name, x) => {
+  const c = altPoint(x, 0);
+  return { id, name, kind: 'stop', south: +(c.lat - 0.03).toFixed(4), west: +(c.lon - 0.05).toFixed(4), north: +(c.lat + 0.03).toFixed(4), east: +(c.lon + 0.05).toFixed(4) };
+};
+const range = (a, b, step) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
+
+// Processed-format sample routes (see worker/route.ts), one per planned-route shape.
+async function writeAltRoutes() {
+  const routes = {
+    // One 150 km highway, west end to east end.
+    highway: {
+      stops: ['west-end', 'east-end'],
+      legs: { '01-west-east.geojson': lineJson(range(0, 150, 10)) },
+      regions: [altBox('west-end', 'West End', 0), altBox('east-end', 'East End', 150)],
+    },
+    // Base -> day trip 40 km out -> back to base -> next stop 100 km on, all along one road.
+    'day-trip': {
+      stops: ['base', 'day-trip', 'base', 'next-stop'],
+      legs: {
+        '01-base-day-trip.geojson': lineJson(range(0, 40, 10)),
+        '02-day-trip-base.geojson': lineJson(range(40, 0, -10)),
+        '03-base-next-stop.geojson': lineJson(range(0, 100, 10)),
+      },
+      regions: [altBox('base', 'Base', 0), altBox('day-trip', 'Day Trip', 40), altBox('next-stop', 'Next Stop', 100)],
+    },
+  };
+  for (const [dir, r] of Object.entries(routes)) {
+    const base = join(ROOT, 'test/fixtures/alt-routes', dir, 'processed');
+    await mkdir(join(base, 'legs'), { recursive: true });
+    const route = { stops: r.stops.map((region, i) => ({ seq: i + 1, region })), legs: Object.keys(r.legs) };
+    await writeFile(join(base, 'route.json'), JSON.stringify(route, null, 2) + '\n');
+    await writeFile(join(base, 'regions.json'), JSON.stringify(r.regions, null, 2) + '\n');
+    for (const [file, body] of Object.entries(r.legs)) await writeFile(join(base, 'legs', file), body + '\n');
+    console.log(`wrote test/fixtures/alt-routes/${dir}/processed`);
+  }
+}
+
 const FIXTURES = {
+  // Case 1: parallel highway 8 km north for ~60 km, diagonal ramps on and off.
+  'alt-parallel-8km.gpx': () => altGpx('alt-parallel-8km', [[0, 0], [40, 0], [46, 8], [100, 8], [106, 0], [150, 0]]),
+  // Case 2: 15 km north, with a bend out to 20 km.
+  'alt-parallel-15km.gpx': () =>
+    altGpx('alt-parallel-15km', [[0, 0], [40, 0], [48, 15], [60, 15], [66, 20], [72, 20], [78, 15], [92, 15], [100, 0], [150, 0]]),
+  // Case 3: detour 35 km north for ~40 km.
+  'alt-detour-35km.gpx': () => altGpx('alt-detour-35km', [[0, 0], [45, 0], [60, 35], [100, 35], [115, 0], [150, 0]]),
+  // Case 4 (day-trip route): leave base straight for the next stop, skipping the day trip.
+  'alt-skipped-day-trip.gpx': () => altGpx('alt-skipped-day-trip', [[0, 0], [110, 0]]),
   'sample-route.gpx': sampleRoute,
   'double-pass.gpx': doublePass,
   'out-and-back.gpx': outAndBack,
@@ -161,6 +246,7 @@ const FIXTURES = {
 };
 
 await mkdir(OUT, { recursive: true });
+await writeAltRoutes();
 for (const [file, build] of Object.entries(FIXTURES)) {
   await writeFile(join(OUT, file), build());
   console.log(`wrote test/fixtures/gpx/${file}`);

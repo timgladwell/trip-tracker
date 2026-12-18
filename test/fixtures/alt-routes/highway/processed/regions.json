@@ -1,0 +1,20 @@
+[
+  {
+    "id": "west-end",
+    "name": "West End",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -81.105,
+    "north": 43.08,
+    "east": -81.005
+  },
+  {
+    "id": "east-end",
+    "name": "East End",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -79.259,
+    "north": 43.08,
+    "east": -79.159
+  }
+]

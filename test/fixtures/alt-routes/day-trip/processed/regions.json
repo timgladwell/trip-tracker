@@ -1,0 +1,29 @@
+[
+  {
+    "id": "base",
+    "name": "Base",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -81.105,
+    "north": 43.08,
+    "east": -81.005
+  },
+  {
+    "id": "day-trip",
+    "name": "Day Trip",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -80.6127,
+    "north": 43.08,
+    "east": -80.5127
+  },
+  {
+    "id": "next-stop",
+    "name": "Next Stop",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -79.8743,
+    "north": 43.08,
+    "east": -79.7743
+  }
+]
