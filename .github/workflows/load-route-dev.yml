@@ -37,11 +37,11 @@ jobs:
       - name: Recompute derived fields
         env:
           DEV_INGEST_TOKEN: ${{ secrets.DEV_INGEST_TOKEN }}
-          DEV_URL: ${{ vars.DEV_URL }}
+          DEPLOYED_URL: ${{ vars.DEPLOYED_URL }}
         run: |
-          [ -n "$DEV_URL" ] || { echo "Set the DEV_URL repository variable to the dev Worker's address" >&2; exit 1; }
+          [ -n "$DEPLOYED_URL" ] || { echo "Set the DEPLOYED_URL variable on the dev environment to the dev Worker's address" >&2; exit 1; }
           for i in $(seq 1 200); do
-            r=$(curl -fsS -X POST -H "Authorization: Bearer $DEV_INGEST_TOKEN" "$DEV_URL/admin/recompute")
+            r=$(curl -fsS -X POST -H "Authorization: Bearer $DEV_INGEST_TOKEN" "$DEPLOYED_URL/admin/recompute")
             echo "$r"
             echo "$r" | grep -q '"done":true' && exit 0
           done
