@@ -82,44 +82,31 @@ export async function recomputeChunk(
   return { done, processed: results.length };
 }
 
-const PAGE = 1000;
 
 /**
  * Rebuild trail_cells and region_visits from `points`. A maintenance cost (reads every
  * point, in pages), never paid per page view. Keep the run/visit rules in step with the
  * incremental updates in ingest.ts.
  */
+// Rebuilt entirely in SQL (window functions), so the work runs inside D1
+// rather than in the Worker: a JS scan of a whole trip's points could exceed
+// the free plan's 10 ms CPU per request (#31).
 export async function rebuildSummaries(db: D1Database): Promise<void> {
-  const runs: { first: number; last: number; lat: number; lon: number }[] = [];
-  const visits = new Map<string, number>();
-  let after = { ts: -1e18, id: -1e18 };
-  for (;;) {
-    const { results } = await db
-      .prepare(
-        'SELECT id, fix_ts, cell_lat, cell_lon, region FROM points WHERE (fix_ts, id) > (?, ?) ORDER BY fix_ts, id LIMIT ?',
-      )
-      .bind(after.ts, after.id, PAGE)
-      .all<{ id: number; fix_ts: number; cell_lat: number; cell_lon: number; region: string | null }>();
-    for (const r of results) {
-      const last = runs[runs.length - 1];
-      if (last && last.lat === r.cell_lat && last.lon === r.cell_lon) last.last = r.fix_ts;
-      else runs.push({ first: r.fix_ts, last: r.fix_ts, lat: r.cell_lat, lon: r.cell_lon });
-      if (r.region && !visits.has(r.region)) visits.set(r.region, r.fix_ts);
-    }
-    if (results.length < PAGE) break;
-    const tail = results[results.length - 1];
-    after = { ts: tail.fix_ts, id: tail.id };
-  }
-  const stmts = [db.prepare('DELETE FROM trail_cells'), db.prepare('DELETE FROM region_visits')];
-  for (const r of runs) {
-    stmts.push(
-      db
-        .prepare('INSERT INTO trail_cells (first_ts, last_ts, cell_lat, cell_lon) VALUES (?, ?, ?, ?)')
-        .bind(r.first, r.last, r.lat, r.lon),
-    );
-  }
-  for (const [region, ts] of visits) {
-    stmts.push(db.prepare('INSERT INTO region_visits (region, first_ts) VALUES (?, ?)').bind(region, ts));
-  }
-  await db.batch(stmts);
+  await db.batch([
+    db.prepare('DELETE FROM trail_cells'),
+    db.prepare('DELETE FROM region_visits'),
+    db.prepare(
+      `INSERT INTO trail_cells (first_ts, last_ts, cell_lat, cell_lon)
+       SELECT MIN(fix_ts), MAX(fix_ts), cell_lat, cell_lon FROM (
+         SELECT fix_ts, cell_lat, cell_lon, SUM(chg) OVER (ORDER BY fix_ts, id) AS grp FROM (
+           SELECT fix_ts, id, cell_lat, cell_lon,
+                  CASE WHEN cell_lat = LAG(cell_lat) OVER w AND cell_lon = LAG(cell_lon) OVER w
+                       THEN 0 ELSE 1 END AS chg
+             FROM points WINDOW w AS (ORDER BY fix_ts, id)))
+       GROUP BY grp ORDER BY MIN(fix_ts)`,
+    ),
+    db.prepare(
+      'INSERT INTO region_visits (region, first_ts) SELECT region, MIN(fix_ts) FROM points WHERE region IS NOT NULL GROUP BY region',
+    ),
+  ]);
 }
