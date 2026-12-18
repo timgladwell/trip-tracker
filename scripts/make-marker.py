@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the position image (a red-nosed reindeer pulling the sleigh).
+"""Builds the position image (a red-nosed reindeer pulling the sleigh) and the favicon.
 
 Layers, all in art/marker/:
   sleigh-east.webp, sleigh-west.webp  the sleigh and its passengers, one per facing.
@@ -10,6 +10,8 @@ Layers, all in art/marker/:
 
 Outputs:
   public/img/marker.webp, marker-west.webp   composites at 2.4x the display size
+  public/favicon-32.png                      from public/favicon.svg (hand-drawn, in
+                                         the same colours) via headless Chrome
   art/marker/anchors.json                    the nose, in image px and CSS px
 
 The nose anchor is measured, not typed: the nose is drawn alone on its own
@@ -219,6 +221,19 @@ def composite(facing):
     return out
 
 
+def favicon():
+    """Rasterise public/favicon.svg to the 32px PNG fallback with headless Chrome."""
+    import subprocess, tempfile
+    with tempfile.TemporaryDirectory() as t:
+        big = Path(t) / "f.png"
+        subprocess.run(["google-chrome", "--headless=new", "--no-sandbox", "--disable-gpu",
+                        "--default-background-color=00000000", "--window-size=256,256",
+                        f"--screenshot={big}", (ROOT / "public" / "favicon.svg").as_uri()],
+                       check=True, capture_output=True)
+        Image.open(big).convert("RGBA").crop((0, 0, 256, 256)).resize((32, 32), Image.LANCZOS).save(
+            ROOT / "public" / "favicon-32.png", optimize=True)
+
+
 def main():
     nx, ny = measure_nose()
     anchors = {
@@ -232,6 +247,7 @@ def main():
     (LAYERS / "anchors.json").write_text(json.dumps(anchors, indent=2) + "\n")
     for facing, name in (("east", "marker.webp"), ("west", "marker-west.webp")):
         composite(facing).save(IMG / name, lossless=True, method=6)
+    favicon()
     print(json.dumps(anchors))
 
 
