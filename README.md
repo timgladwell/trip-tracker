@@ -15,7 +15,13 @@ Routing information, location identification, and region bounds are kept separat
 <br>
 <br>
 
-To start developing: read [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md). Local work needs no Cloudflare access: `npx -y npm@11 install && npx -y npm@11 test`.
+To start developing: read [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md). Local work needs no Cloudflare access:
+
+<br>
+
+```bash
+npx -y npm@11 install && npx -y npm@11 test
+```
 
 # licence
 
