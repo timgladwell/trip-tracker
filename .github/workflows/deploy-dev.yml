@@ -1,10 +1,9 @@
-# Deploys the dev environment (Gate 1, #13). Manual only until the first run
-# has provisioned the Worker and the `trip-dev` D1 database; it then moves to
-# running on every merge to main.
+# Deploys the dev environment (Gate 1, #13). The Worker and the `trip-dev` D1
+# database already exist (created by hand: docs/runbooks/provision-an-environment.md);
+# the token can change them but not create anything. Manual only until the
+# first run is proven; it then moves to running on every merge to main.
 #
-# Order matters: `deploy` provisions the D1 database (wrangler's automatic
-# provisioning) and writes its id back into wrangler.toml in this runner, so
-# `migrations apply` can find it in the same job.
+# Migrations run before deploy, so new code never meets an old schema.
 name: Deploy dev
 on:
   workflow_dispatch:
@@ -31,10 +30,10 @@ jobs:
           node-version: 22
       - run: npx -y npm@11 ci
       - run: npx -y npm@11 test
-      - name: Deploy (creates the Worker and D1 database on the first run)
-        run: npx wrangler deploy --env dev 2>&1 | tee deploy.log
       - name: Apply migrations
         run: npx wrangler d1 migrations apply DB --env dev --remote
+      - name: Deploy
+        run: npx wrangler deploy --env dev 2>&1 | tee deploy.log
       - name: Set the Overland ingest token
         env:
           DEV_INGEST_TOKEN: ${{ secrets.DEV_INGEST_TOKEN }}
