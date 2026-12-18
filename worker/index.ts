@@ -1,4 +1,5 @@
 import { authorized, handlePing } from "./ingest";
+import { handleRoute, handleState } from "./public";
 import { recomputeChunk } from "./recompute";
 
 export interface Env {
@@ -14,6 +15,8 @@ export default {
     if (request.method === "GET" && url.pathname === "/healthz") {
       return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
     }
+    if (request.method === "GET" && url.pathname === "/state") return handleState(request, env);
+    if (request.method === "GET" && url.pathname === "/route") return handleRoute(request, env);
     if (request.method === "POST" && url.pathname === "/ping") return handlePing(request, env);
     if (request.method === "POST" && url.pathname === "/admin/recompute") {
       if (!authorized(request, env)) return Response.json({ error: "unauthorized" }, { status: 401 });
