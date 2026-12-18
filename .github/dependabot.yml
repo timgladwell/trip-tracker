@@ -1,5 +1,7 @@
-# Weekly update PRs, grouped so each ecosystem is one PR to review and merge
-# on green CI. Merging deploys dev (deploy-dev runs on every merge to main).
+# Weekly update PRs. Minor and patch updates are grouped into one PR per
+# ecosystem, to merge on green CI; each major update comes as its own PR, so
+# one that can't land (a peer conflict, a breaking change) doesn't block the
+# rest (#65). Merging deploys dev (deploy workflow runs on every merge to main).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -8,11 +10,17 @@ updates:
       interval: weekly
     groups:
       actions:
-        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     groups:
       npm:
-        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # @cloudflare/vitest-pool-workers pins its vitest peer to one major
+      # (^4.1.0 at 0.23.0); a vitest major lands only with a pool release
+      # that supports it, so bump the two together by hand.
+      - dependency-name: vitest
+        update-types: [version-update:semver-major]
