@@ -62,10 +62,15 @@ export async function recomputeChunk(
 
   const done = results.length < limit;
   if (done) {
-    stmts.push(
+    // Regions changed, so rebuild the summaries after the last update lands and before the
+    // pending flags are cleared (a crash in between just repeats the final chunk).
+    await db.batch(stmts);
+    await rebuildSummaries(db);
+    await db.batch([
       db.prepare(UPSERT_STATE).bind('derive', JSON.stringify({ version: route.version, state })),
       db.prepare("DELETE FROM state WHERE key IN ('recompute_progress', 'recompute_needed')"),
-    );
+    ]);
+    return { done, processed: results.length };
   } else {
     stmts.push(
       db
@@ -75,4 +80,33 @@ export async function recomputeChunk(
   }
   await db.batch(stmts);
   return { done, processed: results.length };
+}
+
+
+/**
+ * Rebuild trail_cells and region_visits from `points`. A maintenance cost (reads every
+ * point, in pages), never paid per page view. Keep the run/visit rules in step with the
+ * incremental updates in ingest.ts.
+ */
+// Rebuilt entirely in SQL (window functions), so the work runs inside D1
+// rather than in the Worker: a JS scan of a whole trip's points could exceed
+// the free plan's 10 ms CPU per request (#31).
+export async function rebuildSummaries(db: D1Database): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM trail_cells'),
+    db.prepare('DELETE FROM region_visits'),
+    db.prepare(
+      `INSERT INTO trail_cells (first_ts, last_ts, cell_lat, cell_lon)
+       SELECT MIN(fix_ts), MAX(fix_ts), cell_lat, cell_lon FROM (
+         SELECT fix_ts, cell_lat, cell_lon, SUM(chg) OVER (ORDER BY fix_ts, id) AS grp FROM (
+           SELECT fix_ts, id, cell_lat, cell_lon,
+                  CASE WHEN cell_lat = LAG(cell_lat) OVER w AND cell_lon = LAG(cell_lon) OVER w
+                       THEN 0 ELSE 1 END AS chg
+             FROM points WINDOW w AS (ORDER BY fix_ts, id)))
+       GROUP BY grp ORDER BY MIN(fix_ts)`,
+    ),
+    db.prepare(
+      'INSERT INTO region_visits (region, first_ts) SELECT region, MIN(fix_ts) FROM points WHERE region IS NOT NULL GROUP BY region',
+    ),
+  ]);
 }

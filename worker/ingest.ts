@@ -92,11 +92,14 @@ export async function handlePing(request: Request, env: Env): Promise<Response> 
     const db = env.DB;
     const lo = fixes[0].ts;
     const hi = fixes[fixes.length - 1].ts;
-    const [existing, maxRow, stateRows] = await db.batch([
+    const [existing, maxRow, stateRows, lastRun] = await db.batch([
       db.prepare("SELECT fix_ts FROM fine_points WHERE fix_ts BETWEEN ? AND ?").bind(lo, hi),
       db.prepare("SELECT MAX(fix_ts) AS m FROM fine_points"),
       db.prepare("SELECT key, value FROM state WHERE key IN ('odometer_m','last_counted','derive','recompute_needed')"),
+      db.prepare("SELECT cell_lat, cell_lon FROM trail_cells ORDER BY id DESC LIMIT 1"),
     ]);
+    // Latest trail run, tracked in memory while this batch extends it.
+    let run = (lastRun.results[0] as { cell_lat: number; cell_lon: number } | undefined) ?? null;
     const seen = new Set((existing.results as { fix_ts: number }[]).map((r) => r.fix_ts));
     let newest = (maxRow.results[0] as { m: number | null }).m ?? -Infinity;
     const st = new Map((stateRows.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
@@ -149,6 +152,22 @@ export async function handlePing(request: Request, env: Env): Promise<Response> 
           )
           .bind(fix.cell.lat, fix.cell.lon, odometer, fix.ts),
       );
+      // Summaries (trail runs, region visits) follow in-order points only; a late point
+      // sets recompute_needed, and recompute rebuilds them (rebuildSummaries).
+      if (!late) {
+        if (run && run.cell_lat === fix.cell.lat && run.cell_lon === fix.cell.lon) {
+          stmts.push(
+            db.prepare("UPDATE trail_cells SET last_ts = ? WHERE id = (SELECT MAX(id) FROM trail_cells)").bind(fix.ts),
+          );
+        } else {
+          run = { cell_lat: fix.cell.lat, cell_lon: fix.cell.lon };
+          stmts.push(
+            db
+              .prepare("INSERT INTO trail_cells (first_ts, last_ts, cell_lat, cell_lon) VALUES (?, ?, ?, ?)")
+              .bind(fix.ts, fix.ts, fix.cell.lat, fix.cell.lon),
+          );
+        }
+      }
       if (!late && derive && route) {
         const res = step(route, derive.state, {
           fixTs: fix.ts,
@@ -166,6 +185,13 @@ export async function handlePing(request: Request, env: Env): Promise<Response> 
             )
             .bind(route.version, res.out.region, res.out.routeM, res.out.remainM, fix.ts),
         );
+        if (res.out.region) {
+          stmts.push(
+            db
+              .prepare("INSERT OR IGNORE INTO region_visits (region, first_ts) VALUES (?, ?)")
+              .bind(res.out.region, fix.ts),
+          );
+        }
       }
     }
     if (stmts.length > 0) {

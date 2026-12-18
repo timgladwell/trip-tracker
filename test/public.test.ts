@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { clearRouteCache, buildRouteStatements, loadActiveRoute, type TripData } from "../worker/route";
 import { routeLength } from "../worker/geo";
 import { handleRoute, handleState } from "../worker/public";
+import { rebuildSummaries } from "../worker/recompute";
 import type { Env } from "../worker/index";
 
 const raw = import.meta.glob("./fixtures/sample-trip/**/*", {
@@ -26,7 +27,11 @@ const NOW_MS = NOW_S * 1000;
 const DELAY = 3600;
 const testEnv = { ...env, DELAY_SECONDS: String(DELAY) } as Env;
 const req = (path: string) => new Request(`http://x${path}`);
-const getState = async () => (await handleState(req("/state"), testEnv, null, NOW_MS)).text();
+// These tests insert straight into `points`, so build the summaries /state reads first.
+const getState = async () => {
+  await rebuildSummaries(env.DB);
+  return (await handleState(req("/state"), testEnv, null, NOW_MS)).text();
+};
 const getRoute = () => handleRoute(req("/route"), testEnv, null);
 
 type Pt = {
@@ -61,7 +66,7 @@ async function loadRoute() {
 beforeEach(async () => {
   clearRouteCache();
   nextId = 1;
-  for (const t of ["state", "points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
+  for (const t of ["state", "trail_cells", "region_visits", "points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
     await env.DB.exec(`DELETE FROM ${t}`);
   }
 });
@@ -153,6 +158,31 @@ describe("GET /state", () => {
       expect(body).not.toContain("fine");
     }
   });
+});
+
+describe("GET /state read bound (#31)", () => {
+  it("reads under 1,000 rows with 20,000 points", async () => {
+    const N = 20_000;
+    const t0 = NOW_S - DELAY - N * 20;
+    // 40 cells, 500 consecutive points each: a long trail with few runs.
+    const stmts: D1PreparedStatement[] = [];
+    for (let i = 0; i < N; i++) {
+      const cell = Math.floor(i / 500);
+      stmts.push(
+        env.DB.prepare("INSERT INTO fine_points (id, fix_ts, fine_lat, fine_lon, motion) VALUES (?,?,?,?,?)").bind(i + 1, t0 + i * 20, 40, -81, "driving"),
+        env.DB.prepare("INSERT INTO points (id, fix_ts, cell_lat, cell_lon, driven_m) VALUES (?,?,?,?,?)").bind(i + 1, t0 + i * 20, 40.05 + cell * 0.1, -81.065, i),
+      );
+      if (stmts.length >= 500) await env.DB.batch(stmts.splice(0));
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+    await rebuildSummaries(env.DB);
+    const stats = { rowsRead: 0 };
+    const b = (await (await handleState(req("/state"), testEnv, null, NOW_MS, stats)).json()) as any;
+    console.log("rows_read for /state with 20,000 points:", stats.rowsRead);
+    expect(b.trail).toHaveLength(40);
+    expect(b.drivenM).toBe(N - 1);
+    expect(stats.rowsRead).toBeLessThan(1000);
+  }, 120_000);
 });
 
 describe("GET /route", () => {

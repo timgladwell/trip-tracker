@@ -36,6 +36,8 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM points"),
     env.DB.prepare("DELETE FROM fine_points"),
     env.DB.prepare("DELETE FROM state"),
+    env.DB.prepare("DELETE FROM trail_cells"),
+    env.DB.prepare("DELETE FROM region_visits"),
   ]);
 });
 
@@ -174,5 +176,34 @@ describe("performance", () => {
     expect(res.status).toBe(200);
     expect(await count("points")).toBe(200);
     expect(ms).toBeLessThan(50);
+  });
+});
+
+describe("trail summaries", () => {
+  const runs = async () =>
+    (await env.DB.prepare("SELECT first_ts, last_ts, cell_lat, cell_lon FROM trail_cells ORDER BY id").all()).results;
+  const cellA = { lat: 40.05, lon: -81.0 };
+  const cellB = { lat: 40.25, lon: -81.0 };
+
+  it("keeps one row per run of identical cells, across batches", async () => {
+    const at = (c: { lat: number; lon: number }, i: number): P => ({ ...c, ts: T0 + i * 60 });
+    await post([at(cellA, 0), at(cellA, 1), at(cellB, 2)]);
+    await post([at(cellB, 3), at(cellA, 4)]);
+    const r = (await runs()) as { first_ts: number; last_ts: number; cell_lat: number }[];
+    expect(r.map((x) => [x.first_ts - T0, x.last_ts - T0])).toEqual([
+      [0, 60],
+      [120, 180],
+      [240, 240],
+    ]);
+    expect(r.map((x) => x.cell_lat)).toEqual([r[0].cell_lat, r[1].cell_lat, r[0].cell_lat]);
+    expect(r[0].cell_lat).not.toBe(r[1].cell_lat);
+  });
+
+  it("a late point leaves recompute to rebuild the summaries", async () => {
+    await post([line(0), line(5)]);
+    const before = await runs();
+    await post([line(2)]);
+    expect((await env.DB.prepare("SELECT value FROM state WHERE key='recompute_needed'").first())?.value).toBe("true");
+    expect(await runs()).toEqual(before);
   });
 });
