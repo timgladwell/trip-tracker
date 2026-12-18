@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   initialState,
   LOOKAHEAD_M,
+  MAX_JUMP_M,
   MAX_OFF_M,
   OFF_ROUTE_WIDEN_S,
   step,
@@ -288,7 +289,7 @@ describe("POST /admin/recompute", () => {
 const altRaw = import.meta.glob("./fixtures/alt-routes/**/*", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
 const gpxRaw = import.meta.glob("./fixtures/gpx/alt-*.gpx", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
 
-async function loadAltRoute(dir: "highway" | "day-trip"): Promise<ActiveRoute> {
+async function loadAltRoute(dir: "highway" | "day-trip" | "weather"): Promise<ActiveRoute> {
   const base = `./fixtures/alt-routes/${dir}/processed/`;
   const legs: Record<string, unknown> = {};
   for (const k of Object.keys(altRaw)) if (k.startsWith(`${base}legs/`)) legs[k.slice(`${base}legs/`.length)] = JSON.parse(altRaw[k]);
@@ -386,5 +387,30 @@ describe("skipped day trip (#38)", () => {
     expect(nextStop.routeM).toBe(r.stops[3].routeM);
     expect(lastWrongKm).toBeLessThan(nextStop.km);
     expect(run[run.length - 1].remainM).toBeLessThan(2000); // past the next stop, at the end of the route
+  });
+});
+
+describe("weather detour onto a later leg's highway (#42)", () => {
+  it("holds progress while away, labels places, never jumps ahead, and lands on C", async () => {
+    const r = await loadAltRoute("weather");
+    const run = drive(r, "alt-weather-detour.gpx");
+    const b = r.stops[1].routeM;
+    const c = r.stops[2].routeM;
+    const jumps = run.map((x, i) => x.cursorM - (i ? run[i - 1].cursorM : b));
+    const maxJump = Math.max(...jumps);
+    const onDetour = run.filter((x) => x.km >= 12); // past the ramp off the planned road
+    const wrongKm = onDetour.filter((x) => x.cursorM > b + 30_000).length; // fixes with "left to go" wrong
+    console.log(`#42 after: max forward jump ${maxJump / 1000} km; ${wrongKm} fixes (~${Math.round((wrongKm * 40) / 60)} min) with cursor >30 km past B; max cursor ${Math.max(...run.map((x) => x.cursorM)) / 1000} km; B=${b / 1000} C=${c / 1000}`);
+    // Off-route while away, with the cursor (and so "left to go") held near B.
+    expect(run.some((x) => x.routeM === null)).toBe(true);
+    for (const x of onDetour.filter((x) => x.km < 260)) expect(x.cursorM).toBeLessThanOrEqual(b + 30_000);
+    expect(maxJump).toBeLessThanOrEqual(MAX_JUMP_M);
+    // The place on the detour still labels the page.
+    expect(run.some((x) => x.region === "hillton")).toBe(true);
+    // Arrival in C anchors to C's position.
+    const arrival = run.find((x) => x.region === "c")!;
+    expect(arrival.routeM).toBe(c);
+    expect(run[run.length - 1].cursorM).toBeGreaterThanOrEqual(c);
+    expect(run[run.length - 1].cursorM).toBeLessThan(c + 10_000);
   });
 });

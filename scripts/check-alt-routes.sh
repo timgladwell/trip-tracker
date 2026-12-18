@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# End-to-end check of the alternate-route cases of #38, local only (never contacts Cloudflare).
+# End-to-end check of the alternate-route cases of #38 and the weather detour of #42, local only (never contacts Cloudflare).
 # Each case: fresh local D1, load the sample route (load-route.mjs + wrangler d1 execute --local),
 # `wrangler dev --local`, replay the GPX, read /state, assert.
 #
 # Usage: scripts/check-alt-routes.sh [screenshot-dir]
-#   With a screenshot-dir, phone-width screenshots of the page after cases 1 and 3 are saved
-#   there as alt-case1.png and alt-case3.png (needs google-chrome; map tiles will not load
+#   With a screenshot-dir, phone-width screenshots of the page after cases 1, 3 and 5 (mid-detour) are saved
+#   there as alt-case1.png, alt-case3.png and alt-case5.png (needs google-chrome; map tiles will not load
 #   offline, which is expected). Port: ALT_PORT (default 8900).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,10 +32,10 @@ export WRANGLER_HIDE_BANNER=true
 FAILED=0
 START="$(date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
 
-# run_case <name> <route dir under test/fixtures/alt-routes> <gpx> <max points or 0> <screenshot name or ''>
+# run_case <name> <route dir under test/fixtures/alt-routes> <gpx> <max points or 0> <screenshot name or ''> [start ISO time]
 # Leaves the state JSON in $WORK/<name>.json for the assertions below.
 run_case() {
-  local name="$1" route="$2" gpx="$3" limit="$4" shot="$5"
+  local name="$1" route="$2" gpx="$3" limit="$4" shot="$5" start="${6:-$START}"
   local persist="$WORK/$name-state" track="$WORK/$name.gpx"
   node -e '
     const [src, dst, limit] = process.argv.slice(1);
@@ -53,7 +53,7 @@ run_case() {
   setsid npx wrangler dev --local --port "$PORT" --persist-to "$persist" --var INGEST_TOKEN:dev-token >"$WORK/dev.log" 2>&1 &
   DEV_PID=$!
   for _ in $(seq 1 60); do curl -sf "http://localhost:$PORT/" >/dev/null 2>&1 && break; sleep 1; done
-  node scripts/replay.mjs "$track" --url "http://localhost:$PORT/ping" --start "$START" >"$WORK/replay.log" 2>&1 \
+  node scripts/replay.mjs "$track" --url "http://localhost:$PORT/ping" --start "$start" >"$WORK/replay.log" 2>&1 \
     || { cat "$WORK/replay.log"; exit 1; }
   curl -sf "http://localhost:$PORT/state" >"$WORK/$name.json"
   if [ -n "$shot" ] && [ -n "$SHOTS" ]; then
@@ -110,5 +110,19 @@ expect case4-20 '.remainM > 150000' "fix 20: day trip still counted (~80 km behi
 expect case4-60 '.remainM < 60000' "fix 60: left to go is right again (about 120 km done after the day trip)"
 expect case4-0 '.remainM < 2000' "left to go ~0 at the next stop"
 expect case4-0 '.latest.offRoute == false' "not off-route"
+
+# The track is ~290 km (3.2 h at 90 km/h), so it starts 5 h ago to finish before "now".
+START5="$(date -u -d '5 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+echo "case 5 (#42): weather detour 100 km north along a later leg's highway, checked mid-detour (fix 150) and at the end"
+run_case case5-mid weather alt-weather-detour.gpx 150 alt-case5.png "$START5"
+show case5-mid
+# Route: A B C F G D E, 100 km legs; B is at 100 km, so left to go at B is 500 km of 600.
+expect case5-mid '.latest.offRoute == true' "off-route while away"
+expect case5-mid '.remainM > 450000' "left to go held near B (not skipped ahead toward D/E)"
+expect case5-mid '.latest.region.id == "hillton"' "place on the detour labels the page"
+run_case case5 weather alt-weather-detour.gpx 0 "" "$START5"
+show case5
+expect case5 '.latest.offRoute == false' "back on route at the end"
+expect case5 '.remainM > 395000 and .remainM < 405000' "progress is C's position (400 km left of 600)"
 
 [ "$FAILED" = 0 ] && echo "all alt-route checks passed" || { echo "alt-route checks FAILED"; exit 1; }
