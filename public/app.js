@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, boundsAspect, mapHeightPx,
+  dedupeLine, collapseStops, boundsAspect, mapHeightPx, headingDeg, sleighPose,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -52,6 +52,14 @@ function reached(stop, visited) {
   return stop.routeM <= cur + 1;
 }
 
+// The art faces east; the pose mirrors it for westbound travel and tilts it
+// toward the heading (see sleighPose). The label is a separate icon, so it
+// never mirrors or tilts.
+function sleighTransform(heading) {
+  const { mirror, tiltDeg } = sleighPose(heading);
+  return `${mirror ? "scaleX(-1) " : ""}rotate(${tiltDeg}deg)`;
+}
+
 function renderMap() {
   layers.clearLayers();
   const visited = new Set((state?.visited ?? []).map((v) => v.id));
@@ -96,7 +104,11 @@ function renderMap() {
     // It marks the centre of the fuzzed cell, not a precise position.
     L.marker(c, {
       interactive: false,
-      icon: L.icon({ iconUrl: "/img/marker.webp", iconSize: [80, 79], iconAnchor: [40, 40] }),
+      icon: L.divIcon({
+        className: "",
+        html: `<img src="/img/marker.webp" width="80" height="79" alt="" style="transform: ${sleighTransform(headingDeg(state, route))}">`,
+        iconSize: [80, 79], iconAnchor: [40, 40],
+      }),
     }).addTo(layers);
     const text = state.latest.region?.name ?? "About here";
     L.marker(c, {

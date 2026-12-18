@@ -109,3 +109,55 @@ describe("map height", () => {
     expect(lib.boundsAspect([40, -80], [41, -79])).toBeCloseTo(Math.cos((40.5 * Math.PI) / 180), 3);
   });
 });
+
+describe("heading and sleigh pose", () => {
+  it("computes bearings clockwise from north", () => {
+    expect(lib.bearingDeg([40, -80], [41, -80])).toBeCloseTo(0, 3);
+    expect(lib.bearingDeg([40, -80], [40, -79])).toBeCloseTo(90, 0);
+    expect(lib.bearingDeg([40, -80], [39, -80])).toBeCloseTo(180, 3);
+    expect(lib.bearingDeg([40, -80], [40, -81])).toBeCloseTo(270, 0);
+    expect(lib.bearingDeg([40, -80], [40, -80])).toBeNull();
+  });
+  it("averages the route over +-5 km, clamped at the ends", () => {
+    // East for ~111 km, then north: a point just before the corner sees both.
+    const l: [number, number][] = [[40, -80], [40, -78.7], [41, -78.7]];
+    const total = lib.haversineM(l[0], l[1]) + lib.haversineM(l[1], l[2]);
+    const corner = lib.haversineM(l[0], l[1]);
+    expect(lib.routeBearing(l, corner / 2, total)).toBeCloseTo(90, 0);
+    const at = lib.routeBearing(l, corner, total);
+    expect(at).toBeGreaterThan(30);
+    expect(at).toBeLessThan(60);
+    expect(lib.routeBearing(l, 0, total)).toBeCloseTo(90, 0);
+    expect(lib.routeBearing(l, total * 2, total)).toBeCloseTo(0, 0);
+    expect(lib.routeBearing([l[0]], 0, total)).toBeNull();
+  });
+  it("takes the trail bearing from the last two distinct cells", () => {
+    expect(lib.trailBearing([[40, -80], [40, -79], [40, -79]])).toBeCloseTo(90, 0);
+    expect(lib.trailBearing([[40, -80], [40, -80]])).toBeNull();
+    expect(lib.trailBearing([[40, -80]])).toBeNull();
+    expect(lib.trailBearing(undefined)).toBeNull();
+  });
+  it("picks the heading source", () => {
+    const route = { line: [[40, -80], [40, -78]], totalM: lenM };
+    const on = { latest: { offRoute: false }, totalM: lenM, remainM: lenM * 0.75, trail: [[41, -80], [40, -80]] };
+    expect(lib.headingDeg(on, route)).toBeCloseTo(90, 0);
+    const off = { ...on, latest: { offRoute: true } };
+    expect(lib.headingDeg(off, route)).toBeCloseTo(180, 0);
+    expect(lib.headingDeg(on, null)).toBeCloseTo(180, 0);
+    expect(lib.headingDeg({ latest: { offRoute: true }, trail: [[40, -80]] }, route)).toBeNull();
+  });
+  it("poses the sleigh", () => {
+    const p = (b: number | null) => lib.sleighPose(b);
+    expect(p(0)).toEqual({ mirror: false, tiltDeg: -30 });
+    expect(p(45)).toEqual({ mirror: false, tiltDeg: -30 });
+    expect(p(90)).toEqual({ mirror: false, tiltDeg: 0 });
+    expect(p(135)).toEqual({ mirror: false, tiltDeg: 30 });
+    expect(p(180)).toEqual({ mirror: true, tiltDeg: 30 });
+    expect(p(225)).toEqual({ mirror: true, tiltDeg: 30 });
+    expect(p(270)).toEqual({ mirror: true, tiltDeg: 0 });
+    expect(p(315)).toEqual({ mirror: true, tiltDeg: -30 });
+    expect(p(null)).toEqual({ mirror: false, tiltDeg: 0 });
+    expect(p(80).tiltDeg).toBe(-10);
+    expect(p(260).tiltDeg).toBe(10);
+  });
+});
