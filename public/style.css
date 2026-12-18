@@ -23,3 +23,8 @@ h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .build { margin-top: .4rem; }
 .build a { color: inherit; }
 .build svg { vertical-align: -.2em; fill: currentColor; margin-right: .25em; }
+.cow { margin-top: 1.25rem; border-top: 1px solid #e4e4e4; padding-top: .6rem; }
+.cow summary { cursor: pointer; font-weight: 600; }
+.cow h3 { font-size: .9rem; margin: .8rem 0 .2rem; }
+.cow p { margin: .2rem 0; font-size: .9rem; }
+.cow .cow-note { font-size: .75rem; color: #666; margin-top: .8rem; }

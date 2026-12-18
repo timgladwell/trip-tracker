@@ -212,3 +212,43 @@ describe("formatBuild", () => {
     }
   });
 });
+
+describe("spherical cow", () => {
+  it("works the 100 km rocket by hand", () => {
+    const r = lib.rocketHome(100000);
+    expect(r.speedMs).toBeCloseTo(990.45, 1); // sqrt(100000 * 9.81)
+    expect(r.flightS).toBeCloseTo(142.8, 1); // sqrt(2) * v / g
+    expect(r.apexM).toBe(25000);
+    expect(r.energyJ).toBeCloseTo(444.8835e6, -3); // 0.5 * 907 * 981000
+    expect(r.bigMacs).toBeCloseTo(193.4, 1);
+    expect(lib.rocketHome(0)).toBeNull();
+    expect(lib.rocketHome(NaN)).toBeNull();
+  });
+  it("picks the next 6 pm local", () => {
+    const at = (h: number, m = 0) => new Date(2026, 11, 20, h, m).getTime();
+    expect(lib.nextLocalHour(at(10))).toBe(at(18));
+    expect(lib.nextLocalHour(at(18))).toBe(new Date(2026, 11, 21, 18).getTime());
+    expect(lib.nextLocalHour(at(23, 30))).toBe(new Date(2026, 11, 21, 18).getTime());
+  });
+  it("computes the speed to arrive", () => {
+    expect(lib.speedToArrive(360000, 0, 4 * 3600 * 1000)).toBeCloseTo(25, 6); // 360 km in 4 h = 90 km/h
+    expect(lib.speedToArrive(1000, 5, 5)).toBeNull();
+    expect(lib.speedToArrive(null, 0, 1000)).toBeNull();
+  });
+  it("formats speed and duration in the chosen unit", () => {
+    expect(lib.formatSpeed(25, "km")).toMatch(/^90 km\/h$/);
+    expect(lib.formatSpeed(26.8224, "mi")).toMatch(/^60 mph$/);
+    expect(lib.formatDuration(143)).toBe("2 min 23 s");
+    expect(lib.formatDuration(3900)).toBe("1 h 5 min");
+  });
+  it("builds the panel lines", () => {
+    const now = new Date(2026, 11, 20, 14).getTime();
+    const km = lib.cowLines({ rangeM: 100000, remainM: 360000, now, unit: "km" });
+    expect(km.rocketLines).toHaveLength(3);
+    expect(km.dinnerLine).toContain("90 km/h"); // 360 km in 4 h
+    expect(km.dinnerLine).toContain("today");
+    const mi = lib.cowLines({ rangeM: null, remainM: 160934.4, now, unit: "mi" });
+    expect(mi.rocketLines).toEqual([]);
+    expect(mi.dinnerLine).toContain("25 mph"); // 100 mi in 4 h
+  });
+});
