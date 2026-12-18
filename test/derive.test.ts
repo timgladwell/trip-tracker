@@ -272,6 +272,13 @@ describe("POST /admin/recompute", () => {
     expect((await admin("nope")).status).toBe(401);
   });
 
+  it("reports done with no points stored (a fresh database)", async () => {
+    await env.DB.exec("DELETE FROM points");
+    const res = await admin();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ done: true, processed: 0 });
+  });
+
   it("runs one chunk and reports done", async () => {
     await post([[20_000, T0], [40_000, T0 + 600]]);
     await env.DB.exec("UPDATE points SET route_m = NULL, route_version = NULL");
