@@ -1,0 +1,13 @@
+{
+  "stops": [
+    {"seq":1,"region":"home"},
+    {"seq":2,"region":"base-a"},
+    {"seq":3,"region":"base-b"},
+    {"seq":4,"region":"base-a"}
+  ],
+  "legs": [
+    "01-home-base-a.geojson",
+    "02-base-a-base-b.geojson",
+    "03-base-b-base-a.geojson"
+  ]
+}

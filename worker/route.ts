@@ -1,15 +1,21 @@
 // Route data model: trip-data format, validation, SQL for a route version, cached loader.
 //
-// TRIP-DATA FORMAT (the private trip-data repo; a directory with these files)
+// TRIP-DATA FORMAT: the `processed/` directory of the private trip-data repo, written by
+// scripts/convert-trip-data.mjs from the authored files (see docs/runbooks/load-trip-data.md
+// for the whole pipeline and the authored format).
 //
-//   route.json     { "stops": ["<regionId>", ...], "legs": ["<file>.geojson", ...] }
-//                  legs.length === stops.length - 1; leg i runs from stops[i] to stops[i+1].
-//                  A region id may appear more than once in stops (e.g. a base visited twice).
-//   legs/<file>.geojson
+//   processed/route.json
+//                  { "stops": [{ "seq": 1, "region": "<regionId>" }, ...], "legs": ["<file>.geojson", ...] }
+//                  seq must be exactly 1..n, unique; stops are ordered by seq (array position is
+//                  not trusted). legs.length === stops.length - 1; leg i runs from the stop with
+//                  seq i+1 to the stop with seq i+2. A region id may appear more than once
+//                  (e.g. a base visited twice).
+//   processed/legs/<file>.geojson
 //                  A GeoJSON Feature or FeatureCollection containing exactly one LineString,
 //                  coordinates in [lon, lat] order.
-//   regions.json   [{ "id", "name", "kind": "stop" | "place", "south", "west", "north", "east" }]
-//                  Every id in route.json stops must exist here with kind "stop".
+//   processed/regions.json
+//                  [{ "id", "name", "kind": "stop" | "place", "south", "west", "north", "east" }]
+//                  Every region in route.json stops must exist here with kind "stop".
 //                  Boxes are expanded outward to public-grid cell edges when loaded.
 //
 // This file has no Workers runtime imports (D1Database is a type only), so
@@ -24,7 +30,8 @@ import {
   type Region,
 } from './geo';
 
-export type RouteJson = { stops: string[]; legs: string[] };
+export type RouteStop = { seq: number; region: string };
+export type RouteJson = { stops: RouteStop[]; legs: string[] };
 
 /** Raw input: parsed route.json, parsed regions.json, and parsed legs keyed by file name. */
 export type TripData = {
@@ -33,8 +40,9 @@ export type TripData = {
   legs: Record<string, unknown>;
 };
 
+/** `route.stops` is ordered by seq and `route.legs` by leg position. */
 export type ValidTripData = {
-  route: RouteJson;
+  route: { stops: string[]; legs: string[] };
   regions: Region[];
   legCoords: LatLon[][];
 };
@@ -98,9 +106,21 @@ export function validateTripData(input: unknown): ValidTripData {
 
   if (!isObj(route)) throw new Error('route.json must be an object');
   const { stops, legs: legFiles } = route;
-  if (!Array.isArray(stops) || !stops.every((s) => typeof s === 'string')) {
-    throw new Error('route.json: stops must be an array of region id strings');
+  if (
+    !Array.isArray(stops) ||
+    !stops.every((s) => isObj(s) && typeof s.region === 'string' && typeof s.seq === 'number')
+  ) {
+    throw new Error('route.json: stops must be an array of { seq, region } objects');
   }
+  const ordered = (stops as RouteStop[]).slice().sort((a, b) => a.seq - b.seq);
+  ordered.forEach((s, i) => {
+    if (s.seq !== i + 1) {
+      throw new Error(
+        `route.json: stop seq values must be unique and contiguous 1..${ordered.length} (expected ${i + 1}, found ${s.seq})`,
+      );
+    }
+  });
+  const stopIds = ordered.map((s) => s.region);
   if (!Array.isArray(legFiles) || !legFiles.every((s) => typeof s === 'string')) {
     throw new Error('route.json: legs must be an array of file name strings');
   }
@@ -137,7 +157,7 @@ export function validateTripData(input: unknown): ValidTripData {
     byId.set(b.id, b);
   });
 
-  for (const id of stops as string[]) {
+  for (const id of stopIds) {
     const r = byId.get(id);
     if (!r) throw new Error(`route.json: stop ${id} has no region in regions.json`);
     if (r.kind !== 'stop') {
@@ -152,7 +172,7 @@ export function validateTripData(input: unknown): ValidTripData {
   });
 
   return {
-    route: { stops: stops as string[], legs: legFiles as string[] },
+    route: { stops: stopIds, legs: legFiles as string[] },
     regions: regions as Region[],
     legCoords,
   };

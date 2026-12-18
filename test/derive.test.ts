@@ -15,12 +15,12 @@ import { handlePing } from "../worker/ingest";
 import { rebuildSummaries, recomputeChunk } from "../worker/recompute";
 import { buildRouteStatements, clearRouteCache, loadActiveRoute, type ActiveRoute, type TripData } from "../worker/route";
 
-const raw = import.meta.glob("./fixtures/sample-trip/**/*", {
+const raw = import.meta.glob("./fixtures/sample-trip/processed/**/*", {
   eager: true,
   query: "?raw",
   import: "default",
 }) as Record<string, string>;
-const readJson = (p: string) => JSON.parse(raw[`./fixtures/sample-trip/${p}`]);
+const readJson = (p: string) => JSON.parse(raw[`./fixtures/sample-trip/processed/${p}`]);
 function fixture(): TripData {
   const legs: Record<string, unknown> = {};
   for (const k of Object.keys(raw)) {
