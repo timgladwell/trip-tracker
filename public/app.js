@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, boundsAspect, mapHeightPx, headingDeg, sleighPose,
+  dedupeLine, collapseStops, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -52,21 +52,17 @@ function reached(stop, visited) {
   return stop.routeM <= cur + 1;
 }
 
-// Each image is anchored and rotated about its visual centre: the
-// alpha-weighted centroid of the artwork (computed from the image, not its
-// bounding box), mirrored for the west-facing copy. Regenerate both numbers
-// when the art changes. The label is a separate icon and never tilts.
-const SLEIGH = {
-  east: { src: "/img/marker.webp", anchor: [37, 42] },
-  west: { src: "/img/marker-west.webp", anchor: [43, 42] },
-};
+// Each image is anchored and rotated about the reindeer's nose (see MARKER in
+// lib.js). The label is a separate icon and never tilts; it goes on the side
+// the reindeer faces, clear of the sleigh trailing behind.
 function sleighHtml(heading) {
   const { west, tiltDeg } = sleighPose(heading);
-  const s = west ? SLEIGH.west : SLEIGH.east;
+  const s = west ? MARKER.west : MARKER.east;
   const origin = `${s.anchor[0]}px ${s.anchor[1]}px`;
   return {
+    west,
     anchor: s.anchor,
-    html: `<img src="${s.src}" width="80" height="79" alt="" style="transform-origin: ${origin}; transform: rotate(${tiltDeg}deg)">`,
+    html: `<img src="${s.src}" width="${MARKER.size[0]}" height="${MARKER.size[1]}" alt="" style="transform-origin: ${origin}; transform: rotate(${tiltDeg}deg)">`,
   };
 }
 
@@ -110,15 +106,15 @@ function renderMap() {
   if (state?.latest) {
     const c = state.latest.cell;
     L.circle(c, { radius: FUZZ_RADIUS_M, color: "#c0392b", weight: 2, fillOpacity: 0.2 }).addTo(layers);
-    // Placeholder art (192 px, shown at 80 px for sharp high-DPI screens).
-    // It marks the centre of the fuzzed cell, not a precise position.
+    // Art is 2.4x the shown size for sharp high-DPI screens. The reindeer's nose
+    // marks the centre of the fuzzed cell, not a precise position.
     const sleigh = sleighHtml(headingDeg(state, route));
     L.marker(c, {
       interactive: false,
       icon: L.divIcon({
         className: "",
         html: sleigh.html,
-        iconSize: [80, 79], iconAnchor: sleigh.anchor,
+        iconSize: MARKER.size, iconAnchor: sleigh.anchor,
       }),
     }).addTo(layers);
     const text = state.latest.region?.name ?? "About here";
@@ -126,8 +122,8 @@ function renderMap() {
       interactive: false,
       icon: L.divIcon({
         className: "",
-        html: `<span class="here-label">${escapeHtml(text)}</span>`,
-        iconSize: [0, 0], iconAnchor: [-42, 10],
+        html: `<span class="here-label${sleigh.west ? " west" : ""}">${escapeHtml(text)}</span>`,
+        iconSize: [0, 0], iconAnchor: [sleigh.west ? 12 : -12, 10],
       }),
     }).addTo(layers);
   }
