@@ -1,0 +1,18 @@
+# Weekly update PRs, grouped so each ecosystem is one PR to review and merge
+# on green CI. Merging deploys dev (deploy-dev runs on every merge to main).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
