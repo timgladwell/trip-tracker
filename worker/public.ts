@@ -2,8 +2,9 @@
 //
 // PRIVACY BOUNDARY: /state reads ONLY `points` rows (11 km public cells) with
 // fix_ts <= now - DELAY_SECONDS. It must never read `fine_points` or `state`, and
-// never serve a row newer than the delay. test/public.test.ts has a canary for this;
-// keep it passing when changing the queries.
+// never serve a row newer than the delay. The summary tables (trail_cells, region_visits)
+// are built only from `points`. test/public.test.ts has a canary for this; keep it
+// passing when changing the queries.
 //
 // Caching: both responses carry `Cache-Control: public, max-age=300` and are also stored
 // in the Workers Cache API (`caches.default`), keyed by URL without the query string
@@ -52,6 +53,7 @@ export async function handleState(
   env: Env,
   cache: Cache | null = defaultCache(),
   nowMs: number = Date.now(),
+  stats?: { rowsRead: number },
 ): Promise<Response> {
   const key = cacheKey(request);
   const hit = await cache?.match(key);
@@ -60,13 +62,19 @@ export async function handleState(
   const delay = Number(env.DELAY_SECONDS) || 0;
   const cutoff = Math.floor(nowMs / 1000) - delay;
 
-  const rows = (
-    await env.DB.prepare(
-      "SELECT fix_ts, cell_lat, cell_lon, driven_m, region, route_m, remain_m FROM points WHERE fix_ts <= ? ORDER BY fix_ts, id",
-    )
-      .bind(cutoff)
-      .all<PointRow>()
-  ).results;
+  // Bounded reads (#31): the latest point is one indexed row; trail and visits come from
+  // the summary tables (trail_cells, region_visits), not from every point.
+  const [latestRes, trailRes, visitsRes] = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT fix_ts, cell_lat, cell_lon, driven_m, region, route_m, remain_m FROM points WHERE fix_ts <= ? ORDER BY fix_ts DESC, id DESC LIMIT 1",
+    ).bind(cutoff),
+    env.DB.prepare("SELECT cell_lat, cell_lon FROM trail_cells WHERE first_ts <= ? ORDER BY first_ts, id").bind(cutoff),
+    env.DB.prepare("SELECT region FROM region_visits WHERE first_ts <= ? ORDER BY first_ts, region").bind(cutoff),
+  ]);
+  if (stats) {
+    for (const r of [latestRes, trailRes, visitsRes]) stats.rowsRead += r.meta.rows_read ?? 0;
+  }
+  const last = latestRes.results[0] as PointRow | undefined;
   const active = await loadActiveRoute(env.DB);
 
   const regionById = new Map((active?.regions ?? []).map((r) => [r.id, r]));
@@ -75,19 +83,15 @@ export async function handleState(
     return r ? { id: r.id, name: r.name, kind: r.kind } : null;
   };
 
-  const trail: [number, number][] = [];
-  const visitedIds: string[] = [];
-  for (const r of rows) {
-    const last = trail[trail.length - 1];
-    if (!last || last[0] !== r.cell_lat || last[1] !== r.cell_lon) trail.push([r.cell_lat, r.cell_lon]);
-    if (r.region && !visitedIds.includes(r.region)) visitedIds.push(r.region);
-  }
+  const trail = (trailRes.results as { cell_lat: number; cell_lon: number }[]).map(
+    (r) => [r.cell_lat, r.cell_lon] as [number, number],
+  );
+  const visitedIds = (visitsRes.results as { region: string }[]).map((r) => r.region);
   const visited = visitedIds.flatMap((id) => {
     const r = regionOut(id);
     return r ? [r] : [];
   });
 
-  const last = rows[rows.length - 1];
   const totalM = active ? routeLength(active.route) : null;
   const remainM = active && last ? last.remain_m : null;
 

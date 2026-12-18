@@ -12,7 +12,7 @@ import {
 import { pointAt, prepareRoute, routeLength } from "../worker/geo";
 import worker from "../worker/index";
 import { handlePing } from "../worker/ingest";
-import { recomputeChunk } from "../worker/recompute";
+import { rebuildSummaries, recomputeChunk } from "../worker/recompute";
 import { buildRouteStatements, clearRouteCache, loadActiveRoute, type ActiveRoute, type TripData } from "../worker/route";
 
 const raw = import.meta.glob("./fixtures/sample-trip/**/*", {
@@ -45,7 +45,7 @@ const stopM = (k: number) => route.stops[k].routeM;
 
 beforeEach(async () => {
   clearRouteCache();
-  for (const t of ["state", "points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
+  for (const t of ["state", "trail_cells", "region_visits", "points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
     await env.DB.exec(`DELETE FROM ${t}`);
   }
   await apply(1);
@@ -238,6 +238,30 @@ describe("ingest derivation", () => {
     expect(r.slice(4).every((x) => x.route_version === null)).toBe(true);
     for (;;) if ((await recomputeChunk(env.DB)).done) break;
     expect((await rows()).every((x) => x.route_version === 2)).toBe(true);
+  });
+});
+
+describe("summaries", () => {
+  const summaries = async () => ({
+    trail: (await env.DB.prepare("SELECT first_ts, last_ts, cell_lat, cell_lon FROM trail_cells ORDER BY first_ts").all()).results,
+    visits: (await env.DB.prepare("SELECT region, first_ts FROM region_visits ORDER BY first_ts").all()).results,
+  });
+
+  it("ingest records first visit per region, and rebuild gives identical summaries", async () => {
+    const pts: [number, number][] = [20, 40, 60, 80, 100, 120].map((km, i) => [km * 1000, T0 + i * 600]);
+    await post(pts);
+    const live = await summaries();
+    expect(live.visits.length).toBeGreaterThan(0);
+    const regions = (await rows()).map((r) => r.region).filter(Boolean);
+    expect(live.visits.map((v) => v.region)).toEqual([...new Set(regions)]);
+    for (const v of live.visits) {
+      const first = (await rows()).find((r) => r.region === v.region)!;
+      expect(v.first_ts).toBe(first.fix_ts);
+    }
+    expect(live.trail.length).toBeGreaterThan(0);
+
+    await rebuildSummaries(env.DB);
+    expect(await summaries()).toEqual(live);
   });
 });
 

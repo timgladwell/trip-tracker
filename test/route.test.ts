@@ -34,7 +34,7 @@ async function apply(td: TripData, version: number) {
 
 beforeEach(async () => {
   clearRouteCache();
-  for (const t of ["state", "points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
+  for (const t of ["state", "trail_cells", "region_visits", "points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
     await env.DB.exec(`DELETE FROM ${t}`);
   }
 });

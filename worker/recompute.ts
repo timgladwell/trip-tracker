@@ -62,10 +62,15 @@ export async function recomputeChunk(
 
   const done = results.length < limit;
   if (done) {
-    stmts.push(
+    // Regions changed, so rebuild the summaries after the last update lands and before the
+    // pending flags are cleared (a crash in between just repeats the final chunk).
+    await db.batch(stmts);
+    await rebuildSummaries(db);
+    await db.batch([
       db.prepare(UPSERT_STATE).bind('derive', JSON.stringify({ version: route.version, state })),
       db.prepare("DELETE FROM state WHERE key IN ('recompute_progress', 'recompute_needed')"),
-    );
+    ]);
+    return { done, processed: results.length };
   } else {
     stmts.push(
       db
@@ -75,4 +80,46 @@ export async function recomputeChunk(
   }
   await db.batch(stmts);
   return { done, processed: results.length };
+}
+
+const PAGE = 1000;
+
+/**
+ * Rebuild trail_cells and region_visits from `points`. A maintenance cost (reads every
+ * point, in pages), never paid per page view. Keep the run/visit rules in step with the
+ * incremental updates in ingest.ts.
+ */
+export async function rebuildSummaries(db: D1Database): Promise<void> {
+  const runs: { first: number; last: number; lat: number; lon: number }[] = [];
+  const visits = new Map<string, number>();
+  let after = { ts: -1e18, id: -1e18 };
+  for (;;) {
+    const { results } = await db
+      .prepare(
+        'SELECT id, fix_ts, cell_lat, cell_lon, region FROM points WHERE (fix_ts, id) > (?, ?) ORDER BY fix_ts, id LIMIT ?',
+      )
+      .bind(after.ts, after.id, PAGE)
+      .all<{ id: number; fix_ts: number; cell_lat: number; cell_lon: number; region: string | null }>();
+    for (const r of results) {
+      const last = runs[runs.length - 1];
+      if (last && last.lat === r.cell_lat && last.lon === r.cell_lon) last.last = r.fix_ts;
+      else runs.push({ first: r.fix_ts, last: r.fix_ts, lat: r.cell_lat, lon: r.cell_lon });
+      if (r.region && !visits.has(r.region)) visits.set(r.region, r.fix_ts);
+    }
+    if (results.length < PAGE) break;
+    const tail = results[results.length - 1];
+    after = { ts: tail.fix_ts, id: tail.id };
+  }
+  const stmts = [db.prepare('DELETE FROM trail_cells'), db.prepare('DELETE FROM region_visits')];
+  for (const r of runs) {
+    stmts.push(
+      db
+        .prepare('INSERT INTO trail_cells (first_ts, last_ts, cell_lat, cell_lon) VALUES (?, ?, ?, ?)')
+        .bind(r.first, r.last, r.lat, r.lon),
+    );
+  }
+  for (const [region, ts] of visits) {
+    stmts.push(db.prepare('INSERT INTO region_visits (region, first_ts) VALUES (?, ?)').bind(region, ts));
+  }
+  await db.batch(stmts);
 }
