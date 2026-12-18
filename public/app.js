@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, haversineM, cowLines,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -156,6 +156,30 @@ function renderPanel() {
   $("unit").textContent = unit === "mi" ? "Show km" : "Show miles";
   const visited = new Set((state?.visited ?? []).map((v) => v.id));
   renderStops(visited);
+  renderCow(left);
+}
+
+// Self-contained "spherical cow" section (issue #71): public numbers only.
+// Range is straight-line from the fuzzed cell to the route's last point.
+function renderCow(left) {
+  const body = $("cow-body");
+  const end = route?.line?.length ? route.line[route.line.length - 1] : null;
+  const range = hasStarted(state) && end ? Math.round(haversineM(state.latest.cell, end) / 1000) * 1000 : null;
+  const { rocketLines, dinnerLine } = cowLines({ rangeM: range, remainM: left, now: Date.now(), unit });
+  body.replaceChildren();
+  const section = (title, lines) => {
+    if (!lines.length) return;
+    const h = document.createElement("h3");
+    h.textContent = title;
+    body.append(h);
+    for (const t of lines) {
+      const p = document.createElement("p");
+      p.textContent = t;
+      body.append(p);
+    }
+  };
+  section("Rocket home", rocketLines.length ? rocketLines : [hasStarted(state) ? "Practically home already: no rocket needed." : "Needs a launch pad: wait for the trip to start."]);
+  section("Home by dinner", dinnerLine ? [dinnerLine] : []);
 }
 
 // Default: the leg we are on (stop behind, stop ahead, progress between).

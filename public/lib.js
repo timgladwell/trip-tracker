@@ -277,3 +277,70 @@ export function formatBuild(build, locale) {
     : null;
   return { sha, short: sha ? sha.slice(0, 7) : null, deployed };
 }
+
+// "Assume a spherical cow": silly physics on the public numbers (issue #71).
+// Frictionless, flat-Earth projectile maths; nothing here touches precise data.
+export const GRAVITY = 9.81; // m/s^2
+export const CAR_KG = 907; // a 2,000 lb car
+export const BIG_MAC_J = 2.3e6; // about 550 kcal
+
+/**
+ * Best-case (45 degree) launch of a projectile to range `rangeM` on level
+ * ground with no air: v = sqrt(R g), t = sqrt(2) v / g, apex = R / 4. Energy is
+ * 1/2 m v^2 for a car of `massKg`. Null for a range that is not positive.
+ */
+export function rocketHome(rangeM, massKg = CAR_KG, g = GRAVITY) {
+  if (!Number.isFinite(rangeM) || rangeM <= 0) return null;
+  const speedMs = Math.sqrt(rangeM * g);
+  const flightS = (Math.SQRT2 * speedMs) / g;
+  const energyJ = 0.5 * massKg * speedMs * speedMs;
+  return { speedMs, flightS, apexM: rangeM / 4, energyJ, bigMacs: energyJ / BIG_MAC_J };
+}
+
+/** The first `hour`:00 local time strictly after `now` (ms), as ms since the epoch. */
+export function nextLocalHour(now, hour = 18) {
+  const d = new Date(now);
+  d.setHours(hour, 0, 0, 0);
+  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+/** Average speed (m/s) to cover `remainM` between `now` and `deadline` (ms); null if no time or no distance. */
+export function speedToArrive(remainM, now, deadline) {
+  const s = (deadline - now) / 1000;
+  if (!Number.isFinite(remainM) || remainM < 0 || !(s > 0)) return null;
+  return remainM / s;
+}
+
+/** A speed in the page's unit: km/h or mph, no decimals. */
+export function formatSpeed(ms, unit) {
+  if (ms == null || !Number.isFinite(ms)) return "unknown";
+  const v = unit === "mi" ? (ms * 3600) / 1609.344 : (ms * 3.6);
+  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(v)} ${unit === "mi" ? "mph" : "km/h"}`;
+}
+
+/** Seconds as "2 min 23 s" (or "1 h 5 min" from an hour up). */
+export function formatDuration(s) {
+  if (!Number.isFinite(s) || s < 0) return "unknown";
+  const t = Math.round(s);
+  if (t >= 3600) return `${Math.floor(t / 3600)} h ${Math.round((t % 3600) / 60)} min`;
+  return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`;
+}
+
+/** Text lines for the panel. Pure; `now` is ms. Rocket lines are empty when there is no range to cover. */
+export function cowLines({ rangeM, remainM, now, unit }) {
+  const rocket = rocketHome(rangeM);
+  const rocketLines = rocket
+    ? [
+        `Launch at 45\u00b0 at ${formatSpeed(rocket.speedMs, unit)} (${Math.round(rocket.speedMs).toLocaleString()} m/s), ` +
+          `${formatDistance(rangeM, unit)} in a straight line.`,
+        `Flight time ${formatDuration(rocket.flightS)}, apex ${formatDistance(rocket.apexM, unit)} up.`,
+        `Energy: ${Math.round(rocket.energyJ / 1e6).toLocaleString()} MJ, about ${Math.round(rocket.bigMacs).toLocaleString()} Big Macs.`,
+      ]
+    : [];
+  const deadline = nextLocalHour(now);
+  const speed = speedToArrive(remainM, now, deadline);
+  const day = new Date(deadline).getDate() === new Date(now).getDate() ? "today" : "tomorrow";
+  const dinnerLine = speed == null ? null : `Home by 6 pm ${day}: average ${formatSpeed(speed, unit)} starting now, no stops.`;
+  return { rocketLines, dinnerLine };
+}
