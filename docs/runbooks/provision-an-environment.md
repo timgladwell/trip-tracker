@@ -8,7 +8,8 @@ secrets, route data) then comes from GitHub Actions.
 The split is deliberate ([ADR 0001](../adr/0001-trip-tracker.md#repositories-environments-and-operations)):
 creating a Worker or a D1 database needs an Admin-level token, and a mistake
 with one could reach the zerpzorp.com setup the homelab depends on. So CI's
-token can change these two resources and nothing else.
+token can change this Worker and D1 data, and can't create or delete
+anything.
 
 Below, `<env>` is `dev` or `prod`, the Worker is `trip-tracker-<env>` and the
 database is `trip-<env>` (the names `wrangler.toml` uses).
@@ -31,9 +32,14 @@ database is `trip-<env>` (the names `wrangler.toml` uses).
    on.
 3. **API token.** Manage Account → Account API Tokens → Create Token (it must
    be account-owned for Wrangler to honour resource-scoped permissions):
-   - Workers **Editor**, scoped to `trip-tracker-<env>` only;
-   - D1 **Editor**, scoped to `trip-<env>` only;
+   - Workers **Editor**, scope **Specified Workers**, `trip-tracker-<env>` only;
+   - D1 **Editor**, account-wide: Cloudflare can't scope D1 to one database.
+     Editor can read and write every D1 database on the account but can't
+     create or delete one;
    - no zone permissions; an expiry after the trip.
+
+   This is under Manage Account → Account API Tokens. The tokens under My
+   Profile are user tokens, which can only be scoped to the entire account.
 4. **GitHub secrets**, on the `<env>` environment of `timgladwell/trip-tracker`
    (the workflows declare `environment: <env>`), from Tim's machine:
 
@@ -68,4 +74,4 @@ database is `trip-<env>` (the names `wrangler.toml` uses).
 - `GET <url>/healthz` and `<url>/state` return 200; `<url>/route` shows the
   route from trip-data's newest `processed/route-v*.sql`.
 - The token can't do more than it should: its summary in the dashboard lists
-  only the one Worker and the one database.
+  the one Worker, D1 Editor, and nothing else.
