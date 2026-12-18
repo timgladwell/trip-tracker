@@ -1,5 +1,5 @@
 # Weekly update PRs, grouped so each ecosystem is one PR to review and merge
-# on green CI. Merging deploys dev (deploy-dev runs on every merge to main).
+# on green CI. Merging deploys dev (deploy.yml runs on every merge to main).
 version: 2
 updates:
   - package-ecosystem: github-actions
