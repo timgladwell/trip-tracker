@@ -102,6 +102,31 @@ describe("collapseStops", () => {
   });
 });
 
+describe("currentLeg", () => {
+  const stops = [0, 100, 100, 300, 500].map((routeM) => ({ routeM }));
+  it("shows the first leg before departure, whatever the cursor", () => {
+    expect(lib.currentLeg(stops, 250, false)).toEqual({ from: 0, to: 1, phase: "before", lengthM: 100, doneM: 0 });
+    expect(lib.currentLeg(stops, null, true)?.phase).toBe("before");
+  });
+  it("shows the leg behind and ahead mid-trip, with progress", () => {
+    expect(lib.currentLeg(stops, 400, true)).toEqual({ from: 3, to: 4, phase: "during", lengthM: 200, doneM: 100 });
+    expect(lib.currentLeg(stops, 0, true)).toMatchObject({ from: 0, to: 1, phase: "during", doneM: 0 });
+  });
+  it("moves on at a stop and skips zero-length legs", () => {
+    expect(lib.currentLeg(stops, 100, true)).toMatchObject({ from: 2, to: 3, doneM: 0 });
+    expect(lib.currentLeg(stops, 99.5, true)).toMatchObject({ from: 2, to: 3 });
+    expect(lib.currentLeg(stops, 300, true)).toMatchObject({ from: 3, to: 4, doneM: 0 });
+  });
+  it("shows the last leg, complete, after arrival", () => {
+    expect(lib.currentLeg(stops, 500, true)).toEqual({ from: 3, to: 4, phase: "after", lengthM: 200, doneM: 200 });
+    expect(lib.currentLeg(stops, 9999, true)?.phase).toBe("after");
+  });
+  it("is null without a leg to show", () => {
+    expect(lib.currentLeg([{ routeM: 0 }], 0, true)).toBeNull();
+    expect(lib.currentLeg(undefined, 0, true)).toBeNull();
+  });
+});
+
 describe("map height", () => {
   it("tracks aspect within 45-70% of the viewport", () => {
     expect(lib.mapHeightPx(Infinity, 400, 1000)).toBe(700);

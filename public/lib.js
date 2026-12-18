@@ -240,3 +240,25 @@ export const MARKER = {
   east: { src: "/img/marker.webp", anchor: [143.3, 35] },
   west: { src: "/img/marker-west.webp", anchor: [6.7, 35] },
 };
+
+/**
+ * The leg to show by default in the stop list: `from` and `to` are indexes
+ * into `stops` (ordered, each with routeM), `doneM` of `lengthM` driven.
+ * `phase`: "before" (not started: the first leg), "during", or "after"
+ * (progress at the last stop: the last leg, fully driven). A stop counts as
+ * passed within 1 m, like the page's `reached`. Null with fewer than two stops.
+ */
+export function currentLeg(stops, cursorM, started) {
+  if (!stops || stops.length < 2) return null;
+  const last = stops.length - 1;
+  const leg = (from, phase, cur) => {
+    const lengthM = Math.max(0, stops[from + 1].routeM - stops[from].routeM);
+    const doneM = Math.max(0, Math.min(lengthM, cur - stops[from].routeM));
+    return { from, to: from + 1, phase, lengthM, doneM };
+  };
+  if (!started || cursorM == null || !Number.isFinite(cursorM)) return leg(0, "before", stops[0].routeM);
+  if (cursorM + 1 >= stops[last].routeM) return leg(last - 1, "after", stops[last].routeM);
+  let from = 0;
+  for (let i = 0; i < last; i++) if (stops[i].routeM <= cursorM + 1) from = i;
+  return leg(from, "during", cursorM);
+}

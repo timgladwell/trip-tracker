@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER,
+  dedupeLine, collapseStops, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -18,6 +18,7 @@ let route = null;
 let state = null;
 let fitted = false;
 let unit;
+let showAllStops = false;
 
 function storedUnit() {
   try { return localStorage.getItem("unit"); } catch { return null; }
@@ -27,6 +28,11 @@ unit = chooseUnit(navigator.language, storedUnit());
 $("unit").addEventListener("click", () => {
   unit = unit === "mi" ? "km" : "mi";
   try { localStorage.setItem("unit", unit); } catch { /* ignore */ }
+  renderPanel();
+});
+
+$("stops-toggle").addEventListener("click", () => {
+  showAllStops = !showAllStops;
   renderPanel();
 });
 
@@ -149,14 +155,46 @@ function renderPanel() {
   $("remain").textContent = left == null ? "unknown" : "about " + formatDistance(left, unit);
   $("unit").textContent = unit === "mi" ? "Show km" : "Show miles";
   const visited = new Set((state?.visited ?? []).map((v) => v.id));
+  renderStops(visited);
+}
+
+// Default: the leg we are on (stop behind, stop ahead, progress between).
+// The toggle expands to every stop, collapsed and ticked as before.
+function renderStops(visited) {
   const list = $("stops");
+  const toggle = $("stops-toggle");
   list.replaceChildren();
-  for (const s of collapseStops(route?.stops, (st) => reached(st, visited))) {
+  const stops = route?.stops ?? [];
+  const leg = showAllStops ? null : currentLeg(stops, cursorM(state), hasStarted(state));
+  toggle.hidden = stops.length < 2;
+  toggle.setAttribute("aria-expanded", String(showAllStops || !leg));
+  toggle.textContent = showAllStops || !leg ? "Show current leg only" : "Show all stops";
+  if (!leg) {
+    for (const s of collapseStops(stops, (st) => reached(st, visited))) {
+      const li = document.createElement("li");
+      li.textContent = s.name;
+      if (s.reached) li.className = "visited";
+      list.append(li);
+    }
+    return;
+  }
+  const stopItem = (s) => {
     const li = document.createElement("li");
     li.textContent = s.name;
-    if (s.reached) li.className = "visited";
-    list.append(li);
-  }
+    if (reached(s, visited)) li.className = "visited";
+    return li;
+  };
+  const bar = document.createElement("li");
+  bar.className = "leg-progress";
+  const meter = document.createElement("progress");
+  meter.max = Math.max(1, leg.lengthM);
+  meter.value = leg.doneM;
+  const toGo = formatDistance(leg.lengthM - leg.doneM, unit);
+  const note = document.createElement("span");
+  note.textContent = leg.phase === "after" ? "Arrived" : leg.phase === "before" ? `${formatDistance(leg.lengthM, unit)} to drive` : `${toGo} to go`;
+  meter.setAttribute("aria-label", "Progress on this leg");
+  bar.append(meter, note);
+  list.append(stopItem(stops[leg.from]), bar, stopItem(stops[leg.to]));
 }
 
 async function refresh() {

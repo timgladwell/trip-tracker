@@ -7,7 +7,7 @@ html, body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1c1c1e; ba
 .figures div { flex: 1; }
 .figures dt { font-size: .8rem; text-transform: uppercase; color: #666; }
 .figures dd { margin: 0; font-size: 1.5rem; font-weight: 600; }
-#unit { font: inherit; padding: .4rem .8rem; border: 1px solid #888; border-radius: .4rem; background: #fff; }
+#unit, #stops-toggle { font: inherit; padding: .4rem .8rem; border: 1px solid #888; border-radius: .4rem; background: #fff; }
 h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .stops { list-style: none; margin: 0; padding: 0; }
 .stops li { padding: .3rem 0; border-bottom: 1px solid #e4e4e4; }
@@ -16,3 +16,7 @@ h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .footer { font-size: .8rem; color: #666; margin-top: 1.25rem; }
 .here-label { background: #fff; border: 1px solid #c0392b; border-radius: .3rem; padding: 1px 6px; font-weight: 600; white-space: nowrap; }
 .here-label.west { display: inline-block; transform: translateX(-100%); }
+#stops-toggle { margin-top: .6rem; }
+.stops li.leg-progress { display: flex; align-items: center; gap: .6rem; font-size: .85rem; color: #555; border-bottom: 0; padding: .1rem 0 .1rem 1.4em; }
+.stops li.leg-progress::before { content: none; }
+.stops li.leg-progress progress { flex: 0 0 40%; height: .6rem; accent-color: #2563eb; }
