@@ -230,15 +230,15 @@ export function sleighPose(bearing) {
 }
 
 // The position image: a reindeer pulling the sleigh, drawn by scripts/make-marker.py
-// at 3.6x the display size (art/marker/anchors.json "scale"). `anchor` is the reindeer's nose in CSS px, copied from
+// at 7.2x the display size (art/marker/anchors.json "scale"). `anchor` is the reindeer's nose in CSS px, copied from
 // art/marker/anchors.json (the script measures it); the image is placed and
 // tilted about that point, so the nose is the (fuzzed) location. Rerun the
 // script and update these numbers together; test/node/page-lib.test.ts checks
 // they match anchors.json.
 export const MARKER = {
-  size: [100, 53],
-  east: { src: "/img/marker.webp", anchor: [95.6, 23.3] },
-  west: { src: "/img/marker-west.webp", anchor: [4.4, 23.3] },
+  size: [50, 26],
+  east: { src: "/img/marker.webp", anchor: [47.8, 11.7] },
+  west: { src: "/img/marker-west.webp", anchor: [2.2, 11.7] },
 };
 
 /**

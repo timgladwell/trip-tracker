@@ -17,6 +17,7 @@ const layers = L.layerGroup().addTo(map);
 let route = null;
 let state = null;
 let fitted = false;
+let fitBounds = null; // the route (plus trail) bounds the map is fitted to
 let unit;
 let showAllStops = false;
 
@@ -139,7 +140,7 @@ function renderMap() {
   if (state?.latest) {
     const c = state.latest.cell;
     L.circle(c, { radius: FUZZ_RADIUS_M, color: "#c0392b", weight: 2, fillOpacity: 0.2 }).addTo(layers);
-    // Art is 3.6x the shown size for sharp high-DPI screens. The reindeer's nose
+    // Art is 7.2x the shown size for sharp high-DPI screens. The reindeer's nose
     // marks the centre of the fuzzed cell, not a precise position.
     const sleigh = sleighHtml(headingDeg(state, route));
     L.marker(c, {
@@ -161,18 +162,43 @@ function renderMap() {
     }).addTo(layers);
   }
 
-  if (!fitted && bounds.length) {
-    const b = L.latLngBounds(bounds);
-    const h = mapHeightPx(
-      boundsAspect([b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]),
-      window.innerWidth, window.innerHeight,
-    );
-    $("map").style.height = `${h}px`;
-    map.invalidateSize();
-    fitKeepingMarkerInside(b);
+  fitBounds = bounds.length ? L.latLngBounds(bounds) : null;
+  if (!fitted && fitBounds) {
+    sizeAndFit();
     fitted = true;
   }
 }
+
+// Map height follows the viewport and the route's shape; then fit. Runs on
+// first render and on resize (#86), never on the 5-minute data refresh, which
+// would undo a viewer's pan or zoom.
+function sizeAndFit() {
+  const b = fitBounds;
+  fittedWidth = window.innerWidth;
+  const h = mapHeightPx(
+    boundsAspect([b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]),
+    window.innerWidth, window.innerHeight,
+  );
+  $("map").style.height = `${h}px`;
+  map.invalidateSize();
+  fitKeepingMarkerInside(b);
+}
+
+// Width changes only: iOS Safari fires resize whenever its toolbar shows or
+// hides on scroll (a height-only change), and refitting then would undo a
+// viewer's zoom just for scrolling the page. Rotation changes the width too.
+let resizeTimer;
+let fittedWidth = window.innerWidth;
+function onResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (!fitBounds || window.innerWidth === fittedWidth) return;
+    fittedWidth = window.innerWidth;
+    sizeAndFit();
+  }, 200);
+}
+window.addEventListener("resize", onResize);
+window.addEventListener("orientationchange", onResize);
 
 function renderPanel() {
   $("status").textContent = statusSentence(state);
