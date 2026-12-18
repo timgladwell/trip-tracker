@@ -161,3 +161,70 @@ export function mapHeightPx(aspect, viewportW, viewportH) {
   const want = Number.isFinite(aspect) && aspect > 0 ? viewportW / aspect : Infinity;
   return Math.round(Math.max(0.45 * viewportH, Math.min(0.7 * viewportH, want)));
 }
+
+/** Initial bearing from a to b ([lat, lon]), degrees clockwise from north in [0, 360). */
+export function bearingDeg(a, b) {
+  const rad = Math.PI / 180;
+  const dLon = (b[1] - a[1]) * rad;
+  const y = Math.sin(dLon) * Math.cos(b[0] * rad);
+  const x = Math.cos(a[0] * rad) * Math.sin(b[0] * rad) - Math.sin(a[0] * rad) * Math.cos(b[0] * rad) * Math.cos(dLon);
+  if (x === 0 && y === 0) return null;
+  return (Math.atan2(y, x) / rad + 360) % 360;
+}
+
+/**
+ * Bearing of the planned route at `cursorM`, measured between the points
+ * `spanM` before and after it along the line (clamped at the ends) so one kink
+ * doesn't swing it. Null when the line has no extent.
+ */
+export function routeBearing(line, cursorM, totalM, spanM = 5000) {
+  if (!line || line.length < 2) return null;
+  const at = (m) => splitLine(line, m, totalM).point;
+  const from = Number.isFinite(cursorM) ? cursorM : 0;
+  return bearingDeg(at(from - spanM), at(from + spanM));
+}
+
+/**
+ * Bearing of the last move between two distinct trail cells ([lat, lon], oldest
+ * first). Coarse (11 km grid). Null with fewer than two distinct cells.
+ */
+export function trailBearing(trail) {
+  if (!trail || trail.length < 2) return null;
+  const last = trail[trail.length - 1];
+  for (let i = trail.length - 2; i >= 0; i--) {
+    if (trail[i][0] !== last[0] || trail[i][1] !== last[1]) return bearingDeg(trail[i], last);
+  }
+  return null;
+}
+
+/**
+ * Heading for the position image: the route's bearing at the progress point
+ * when on-route, else the trail's; null when neither is known.
+ */
+export function headingDeg(state, route) {
+  const cur = cursorM(state);
+  if (state?.latest && !state.latest.offRoute && route?.line?.length > 1 && cur != null) {
+    return routeBearing(route.line, cur, route.totalM);
+  }
+  return trailBearing(state?.trail);
+}
+
+// Steepest the sleigh tilts, in degrees. A cartoon on a map, not a compass:
+// steep enough to read as climbing or descending, never standing on end.
+export const MAX_TILT_DEG = 45;
+
+/**
+ * Pose for a bearing (degrees clockwise from north). Eastbound [0, 180) uses
+ * the east-facing image; westbound [180, 360) uses the west-facing one (a
+ * separate image, so the people keep their seats once the real art lands).
+ * `tiltDeg` is a screen-space CSS rotate (positive = clockwise), clamped to
+ * +-MAX_TILT_DEG: north-east and north-west both point up, south-east and
+ * south-west both point down. Null: east-facing, level.
+ */
+export function sleighPose(bearing) {
+  if (bearing == null || !Number.isFinite(bearing)) return { west: false, tiltDeg: 0 };
+  const b = ((bearing % 360) + 360) % 360;
+  const clamp = (t) => Math.max(-MAX_TILT_DEG, Math.min(MAX_TILT_DEG, t));
+  const west = b >= 180;
+  return { west, tiltDeg: clamp(west ? b - 270 : b - 90) + 0 };
+}
