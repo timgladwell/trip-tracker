@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 // @ts-expect-error plain JS module served to the browser
 import * as lib from "../../public/lib.js";
 
@@ -160,5 +161,14 @@ describe("heading and sleigh pose", () => {
     expect(p(null)).toEqual({ west: false, tiltDeg: 0 });
     expect(p(80).tiltDeg).toBe(-10);
     expect(p(260).tiltDeg).toBe(-10);
+  });
+  it("anchors each facing at the reindeer's nose", () => {
+    const a = JSON.parse(readFileSync(new URL("../../art/marker/anchors.json", import.meta.url), "utf8"));
+    expect(lib.MARKER.east.anchor).toEqual(a.east.css);
+    expect(lib.MARKER.west.anchor).toEqual(a.west.css);
+    expect(lib.MARKER.size[0]).toBeCloseTo(a.size_css[0], 0);
+    // West is the east image mirrored: same height, nose at the same distance from the other edge.
+    expect(lib.MARKER.east.anchor[1]).toBe(lib.MARKER.west.anchor[1]);
+    expect(lib.MARKER.east.anchor[0] + lib.MARKER.west.anchor[0]).toBeCloseTo(lib.MARKER.size[0], 0);
   });
 });
