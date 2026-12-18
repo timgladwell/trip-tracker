@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1c1c1e; background: #fafafa; }
+#map { height: 65vh; min-height: 280px; background: #e8ecef; }
+#panel { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+.status { font-size: 1.25rem; font-weight: 600; margin: 0 0 .75rem; }
+.figures { display: flex; gap: 1.5rem; margin: 0 0 .75rem; }
+.figures div { flex: 1; }
+.figures dt { font-size: .8rem; text-transform: uppercase; color: #666; }
+.figures dd { margin: 0; font-size: 1.5rem; font-weight: 600; }
+#unit { font: inherit; padding: .4rem .8rem; border: 1px solid #888; border-radius: .4rem; background: #fff; }
+h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
+.stops { list-style: none; margin: 0; padding: 0; }
+.stops li { padding: .3rem 0; border-bottom: 1px solid #e4e4e4; }
+.stops li.visited::before { content: "\2713"; color: #1a7f37; font-weight: 700; display: inline-block; width: 1.4em; }
+.stops li:not(.visited)::before { content: "\25CB"; color: #999; display: inline-block; width: 1.4em; }
+.footer { font-size: .8rem; color: #666; margin-top: 1.25rem; }
+.here-label { background: #fff; border: 1px solid #c0392b; border-radius: .3rem; padding: 1px 6px; font-weight: 600; white-space: nowrap; }
