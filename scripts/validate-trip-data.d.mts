@@ -5,5 +5,6 @@ export function validateTripData(dir: string): Promise<{
   statements: number;
   stops: number;
   regions: number;
+  waypoints: string[];
   tooBig: { bytes: number; sql: string }[];
 }>;

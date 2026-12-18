@@ -1,4 +1,5 @@
-// Stage 2 of docs/runbooks/load-trip-data.md: authored files + My Maps KML -> processed/.
+// Stage 2 of docs/runbooks/load-trip-data.md: the My Maps KML -> processed/. The KML is the
+// only authored input; nothing is read from route.json or regions.json.
 //
 // KML is read with a small dependency-free scanner rather than an XML library: the one shape
 // we need (Folders of Placemarks holding a Point or a LineString) is flat and regular, a
@@ -18,7 +19,8 @@ import { importTs } from './ts-bundle.mjs';
  * which fails if a leg's INSERT approaches D1's 100,000-byte statement limit.
  */
 export const DEFAULT_TOLERANCE_M = 100;
-export const DEFAULT_SIZE_KM = { stop: 20, place: 30 };
+/** Default region box edge in km, for every region; a `box: <km>` description overrides it. */
+export const DEFAULT_BOX_KM = 20;
 const KM_PER_DEG = 111.195;
 
 const round5 = (x) => Math.round(x * 1e5) / 1e5;
@@ -39,7 +41,7 @@ const firstTag = (xml, tag) => {
 };
 
 function parseCoords(text, where) {
-  const pts = text
+  return text
     .trim()
     .split(/\s+/)
     .filter(Boolean)
@@ -50,55 +52,191 @@ function parseCoords(text, where) {
       }
       return { lat, lon };
     });
-  return pts;
 }
 
 /**
- * Parse a My Maps KML export into { regions: Map<name, {lat, lon}>, legs: Map<folder name,
- * LatLon[]> }. Folder `Regions` holds the region points; every other folder holding a
- * LineString placemark is a directions folder keyed by its name.
+ * Parse a My Maps KML export (conventions: docs/runbooks/load-trip-data.md stage 1) into
+ *   { stops: [{name, lat, lon, boxKm?}], places: [...same], directions: [{name, lines, destinations}] }
+ * Layers are `<Folder><name>LAYER</name>...`. `Stops` and `Places` are identified by exact
+ * folder name; every other folder holding at least one LineString is a directions layer, in
+ * document order. Its `lines` are its LineStrings (each a LatLon[]) and its `destinations` are
+ * its Point placemarks, in document order. `boxKm` comes from `box: <km>` (case-insensitive) in
+ * a Stops/Places placemark's description, which may be CDATA/HTML.
  */
 export function parseKml(xml) {
-  const regions = new Map();
-  const legs = new Map();
-  let sawRegions = false;
+  const out = { stops: [], places: [], directions: [] };
+  let sawStops = false;
   for (const m of xml.matchAll(/<Folder(?:\s[^>]*)?>([\s\S]*?)<\/Folder>/g)) {
     const body = m[1];
-    const placemarks = [...body.matchAll(/<Placemark(?:\s[^>]*)?>([\s\S]*?)<\/Placemark>/g)].map(
-      (p) => p[1],
-    );
     const nameOf = (s) => {
       const t = firstTag(s, 'name');
       return t === null ? null : decode(t);
     };
     // The folder's own name is the first <name> before its first placemark.
-    const head = body.split(/<Placemark/)[0];
-    const folder = nameOf(head);
+    const folder = nameOf(body.split(/<Placemark/)[0]);
     if (folder === null) continue;
-    if (folder === 'Regions') {
-      sawRegions = true;
-      for (const pm of placemarks) {
-        const name = nameOf(pm);
-        const pt = firstTag(pm, 'Point');
-        if (name === null || pt === null) continue;
-        if (regions.has(name)) throw new Error(`KML: Regions folder has two points named "${name}"`);
-        const [c] = parseCoords(firstTag(pt, 'coordinates') ?? '', `KML region "${name}"`);
-        if (!c) throw new Error(`KML: region "${name}" has no coordinates`);
-        regions.set(name, c);
-      }
-    } else {
-      for (const pm of placemarks) {
-        const ls = firstTag(pm, 'LineString');
-        if (ls === null) continue;
-        if (legs.has(folder)) throw new Error(`KML: two directions folders named "${folder}"`);
-        const coords = parseCoords(firstTag(ls, 'coordinates') ?? '', `KML folder "${folder}"`);
-        if (coords.length < 2) throw new Error(`KML: folder "${folder}" has a LineString with under 2 points`);
-        legs.set(folder, coords);
+    const placemarks = [...body.matchAll(/<Placemark(?:\s[^>]*)?>([\s\S]*?)<\/Placemark>/g)].map((p) => p[1]);
+    const points = [];
+    const lines = [];
+    for (const pm of placemarks) {
+      const name = nameOf(pm);
+      const pt = firstTag(pm, 'Point');
+      const ls = firstTag(pm, 'LineString');
+      if (ls !== null) {
+        const c = parseCoords(firstTag(ls, 'coordinates') ?? '', `KML folder "${folder}"`);
+        if (c.length < 2) throw new Error(`KML: folder "${folder}" has a LineString with under 2 points`);
+        lines.push(c);
+      } else if (pt !== null && name !== null) {
+        const [c] = parseCoords(firstTag(pt, 'coordinates') ?? '', `KML point "${name}"`);
+        if (!c) throw new Error(`KML: point "${name}" has no coordinates`);
+        const desc = firstTag(pm, 'description');
+        const text = desc === null ? '' : decode(decode(desc)).replace(/<[^>]*>/g, ' ');
+        const box = text.match(/box:\s*(\d+(?:\.\d+)?)/i);
+        points.push({ name, ...c, ...(box ? { boxKm: Number(box[1]) } : {}) });
       }
     }
+    if (folder === 'Stops' || folder === 'Places') {
+      if (folder === 'Stops') sawStops = true;
+      out[folder.toLowerCase()].push(...points);
+    } else if (lines.length > 0) {
+      out.directions.push({ name: folder, lines, destinations: points });
+    }
   }
-  if (!sawRegions) throw new Error('KML: no folder named "Regions"');
-  return { regions, legs };
+  if (!sawStops) throw new Error('KML: no folder named "Stops"');
+  return out;
+}
+
+const regionId = (name) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/**
+ * Match a destination to a Stops/Places point: exact after trimming, or, because My Maps
+ * names directions endpoints like "Base A, ON", the destination name starting with the point's
+ * name followed by ",". Stops are tried before Places; the longest matching name wins.
+ */
+function matchPoint(dest, points) {
+  const d = dest.trim();
+  let best = null;
+  for (const p of points) {
+    const n = p.name.trim();
+    if ((d === n || d.startsWith(n + ',')) && (!best || n.length > best.name.trim().length)) best = p;
+  }
+  return best;
+}
+
+const sqDist = (a, b) => {
+  const k = Math.cos((a.lat * Math.PI) / 180);
+  return ((a.lat - b.lat) ** 2) + ((a.lon - b.lon) * k) ** 2;
+};
+const same = (a, b) => a.lat === b.lat && a.lon === b.lon;
+
+/**
+ * One directions layer as a vertex path plus the vertex index of each destination. With one
+ * LineString per segment (lines = destinations - 1) the boundaries are the line ends. With a
+ * single LineString each intermediate destination splits at its nearest vertex, searching
+ * forward from the previous split so a route passing a point twice splits in order.
+ */
+function layerPath(layer) {
+  const { name, lines, destinations: dests } = layer;
+  if (dests.length < 2) throw new Error(`KML: directions layer "${name}" needs at least 2 destination points, found ${dests.length}`);
+  if (lines.length === dests.length - 1 && lines.length > 1) {
+    const coords = [];
+    const idx = [0];
+    for (const line of lines) {
+      coords.push(...(coords.length && same(coords[coords.length - 1], line[0]) ? line.slice(1) : line));
+      idx.push(coords.length - 1);
+    }
+    return { coords, idx };
+  }
+  if (lines.length !== 1) {
+    throw new Error(`KML: directions layer "${name}" has ${lines.length} LineStrings for ${dests.length} destinations (expected 1 or ${dests.length - 1})`);
+  }
+  const coords = lines[0];
+  const idx = [0];
+  for (let i = 1; i < dests.length - 1; i++) {
+    let best = idx[i - 1];
+    for (let v = best; v < coords.length; v++) if (sqDist(coords[v], dests[i]) < sqDist(coords[best], dests[i])) best = v;
+    idx.push(best);
+  }
+  idx.push(coords.length - 1);
+  return { coords, idx };
+}
+
+/**
+ * Work out the trip from a parsed KML: region points, the travel-ordered stops and the
+ * vertex slice of each leg between consecutive stops. Directions layers are the trip in
+ * document order; consecutive layers must join (last destination of one is the first of the
+ * next). Destinations in neither Stops nor Places are waypoints: they split nothing and
+ * get no region. A Places match is label-only: it is not a stop and not a waypoint.
+ */
+export function planTrip(kml) {
+  const ids = new Map();
+  const regions = [];
+  for (const [kind, pts] of [['stop', kml.stops], ['place', kml.places]]) {
+    for (const p of pts) {
+      const id = regionId(p.name);
+      if (id === '') throw new Error(`KML: ${kind} "${p.name}" has no letters or digits to make a region id from`);
+      if (ids.has(id)) throw new Error(`KML: "${p.name}" and "${ids.get(id)}" both make region id "${id}"`);
+      ids.set(id, p.name);
+      regions.push({ id, name: p.name, kind, lat: p.lat, lon: p.lon, ...(p.boxKm ? { boxKm: p.boxKm } : {}) });
+    }
+  }
+  if (kml.directions.length === 0) throw new Error('KML: no directions layer (a folder holding a LineString)');
+
+  const coords = [];
+  const marks = []; // { name, idx, region? } in travel order
+  const waypoints = [];
+  let prev = null;
+  for (const layer of kml.directions) {
+    const { coords: c, idx } = layerPath(layer);
+    let offset;
+    if (prev === null) {
+      offset = 0;
+      coords.push(...c);
+    } else {
+      // Same point if both name the same Stops/Places entry ("Base B" vs "Base B, ON"), else same text.
+      const key = (n) => (matchPoint(n, kml.stops) ?? matchPoint(n, kml.places))?.name ?? n.trim();
+      const a = prev.name.trim();
+      const b = layer.destinations[0].name.trim();
+      if (key(a) !== key(b)) {
+        throw new Error(`KML: directions layers do not join: "${prev.layer}" ends at "${a}" but "${layer.name}" starts at "${b}"`);
+      }
+      const skip = same(coords[coords.length - 1], c[0]) ? 1 : 0;
+      offset = coords.length - skip;
+      coords.push(...c.slice(skip));
+    }
+    layer.destinations.forEach((d, i) => {
+      if (prev !== null && i === 0) return; // the join point is already the previous layer's last mark
+      const stop = matchPoint(d.name, kml.stops);
+      const place = stop ? null : matchPoint(d.name, kml.places);
+      if (!stop && !place) waypoints.push(d.name.trim());
+      marks.push({ name: d.name, idx: offset + idx[i], region: stop ? regionId(stop.name) : null });
+    });
+    prev = { name: layer.destinations[layer.destinations.length - 1].name, layer: layer.name };
+  }
+
+  const stopMarks = marks.filter((m) => m.region !== null);
+  if (stopMarks.length < 2) throw new Error('KML: the directions layers visit fewer than 2 destinations that are in the Stops layer');
+  const stops = stopMarks.map((m, i) => ({ seq: i + 1, region: m.region }));
+  const legs = [];
+  for (let i = 1; i < stopMarks.length; i++) {
+    const [a, b] = [stopMarks[i - 1], stopMarks[i]];
+    if (b.idx <= a.idx) throw new Error(`KML: "${a.name}" and "${b.name}" are consecutive stops but split at the same vertex, so their leg has no length`);
+    legs.push({ from: a.region, to: b.region, coords: coords.slice(a.idx, b.idx + 1) });
+  }
+  return { regions, stops, legs, waypoints };
+}
+
+/** Read <dir>/kml/*.kml (exactly one) and plan the trip from it. */
+export async function readTripKml(dir) {
+  const kmls = (await readdir(join(dir, 'kml')).catch(() => [])).filter((f) => f.endsWith('.kml'));
+  if (kmls.length !== 1) {
+    throw new Error(`expected exactly one kml/*.kml, found ${kmls.length}`);
+  }
+  return planTrip(parseKml(await readFile(join(dir, 'kml', kmls[0]), 'utf8')));
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -136,79 +274,28 @@ export function regionBox(region, point, sizeKm, alignToPublicGrid) {
 }
 
 /**
- * Convert <dir>/{kml,route.json,regions.json} into <dir>/processed/. Returns a summary.
+ * Convert <dir>/kml/*.kml into <dir>/processed/. Returns a summary.
  * Throws on any authored-data problem; nothing is written before everything checks out.
  */
-export async function convertTripData(dir, { toleranceM = DEFAULT_TOLERANCE_M } = {}) {
+export async function convertTripData(dir, { toleranceM = DEFAULT_TOLERANCE_M, boxKm = DEFAULT_BOX_KM } = {}) {
   if (!(toleranceM >= 0)) throw new Error('tolerance must be a number of metres >= 0');
+  if (!(boxKm > 0)) throw new Error('box size must be a number of km > 0');
   const { simplify } = await importTs('worker/geo.ts');
   const { alignToPublicGrid } = await importTs('worker/route.ts');
+  const plan = await readTripKml(dir);
 
-  const kmls = (await readdir(join(dir, 'kml')).catch(() => [])).filter((f) => f.endsWith('.kml'));
-  if (kmls.length !== 1) {
-    throw new Error(`expected exactly one kml/*.kml, found ${kmls.length}`);
-  }
-  const kml = parseKml(await readFile(join(dir, 'kml', kmls[0]), 'utf8'));
-
-  const readJson = async (f) => {
-    try {
-      return JSON.parse(await readFile(join(dir, f), 'utf8'));
-    } catch (e) {
-      throw new Error(`${f}: ${e.message}`);
-    }
-  };
-  const route = await readJson('route.json');
-  const regions = await readJson('regions.json');
-
-  if (!Array.isArray(regions)) throw new Error('regions.json must be an array');
-  const byId = new Map();
-  for (const r of regions) {
-    if (typeof r?.id !== 'string' || typeof r.name !== 'string') {
-      throw new Error('regions.json: every entry needs a string id and name');
-    }
-    if (r.kind !== 'stop' && r.kind !== 'place') {
-      throw new Error(`regions.json: region ${r.id} kind must be "stop" or "place"`);
-    }
-    if (r.sizeKm !== undefined && !(typeof r.sizeKm === 'number' && r.sizeKm > 0)) {
-      throw new Error(`regions.json: region ${r.id} sizeKm must be a positive number`);
-    }
-    if (byId.has(r.id)) throw new Error(`regions.json: duplicate id ${r.id}`);
-    byId.set(r.id, r);
-  }
-
-  if (!Array.isArray(route) || route.length < 2) throw new Error('route.json must be an array of at least 2 entries');
-  const stops = route.slice().sort((a, b) => a?.seq - b?.seq);
-  stops.forEach((s, i) => {
-    if (typeof s?.region !== 'string') throw new Error(`route.json: entry ${i} needs a region id`);
-    if (s.seq !== i + 1) {
-      throw new Error(`route.json: seq values must be unique and contiguous 1..${stops.length} (expected ${i + 1}, found ${s.seq})`);
-    }
-    if (!byId.has(s.region)) throw new Error(`route.json: seq ${s.seq} region "${s.region}" is not in regions.json`);
-    if (i > 0 && typeof s.leg !== 'string') {
-      throw new Error(`route.json: seq ${s.seq} needs a "leg" naming its KML directions folder`);
-    }
-  });
-
-  const boxes = regions.map((r) => {
-    const point = kml.regions.get(r.name);
-    if (!point) throw new Error(`regions.json: region ${r.id} name "${r.name}" has no point in the KML Regions folder`);
-    return regionBox(r, point, r.sizeKm ?? DEFAULT_SIZE_KM[r.kind], alignToPublicGrid);
-  });
-
-  const legs = [];
-  for (let i = 1; i < stops.length; i++) {
-    const coords = kml.legs.get(stops[i].leg);
-    if (!coords) throw new Error(`route.json: seq ${stops[i].seq} leg "${stops[i].leg}" is not a directions folder in the KML`);
-    const from = stops[i - 1].region;
-    const to = stops[i].region;
-    const simplified = simplify(coords, toleranceM).map((c) => [round5(c.lon), round5(c.lat)]);
-    legs.push({
-      file: `${pad2(i)}-${from}-${to}.geojson`,
-      text: legFile(simplified, from, to),
+  const boxes = plan.regions.map((r) =>
+    regionBox({ id: r.id, name: r.name, kind: r.kind }, r, r.boxKm ?? boxKm, alignToPublicGrid),
+  );
+  const legs = plan.legs.map((l, i) => {
+    const simplified = simplify(l.coords, toleranceM).map((c) => [round5(c.lon), round5(c.lat)]);
+    return {
+      file: `${pad2(i + 1)}-${l.from}-${l.to}.geojson`,
+      text: legFile(simplified, l.from, l.to),
       points: simplified.length,
-      inputPoints: coords.length,
-    });
-  }
+      inputPoints: l.coords.length,
+    };
+  });
 
   const out = join(dir, 'processed');
   await mkdir(join(out, 'legs'), { recursive: true });
@@ -220,10 +307,14 @@ export async function convertTripData(dir, { toleranceM = DEFAULT_TOLERANCE_M } 
   await writeFile(
     join(out, 'route.json'),
     '{\n  "stops": ' +
-      jsonLines(stops.map((s) => ({ seq: s.seq, region: s.region }))).replace(/\n$/, '').replace(/\n/g, '\n  ') +
+      jsonLines(plan.stops).replace(/\n$/, '').replace(/\n/g, '\n  ') +
       ',\n  "legs": ' +
       JSON.stringify(legs.map((l) => l.file), null, 2).replace(/\n/g, '\n  ') +
       '\n}\n',
   );
-  return { legs: legs.map(({ file, points, inputPoints }) => ({ file, points, inputPoints })), regions: boxes.length };
+  return {
+    legs: legs.map(({ file, points, inputPoints }) => ({ file, points, inputPoints })),
+    regions: boxes.length,
+    waypoints: plan.waypoints,
+  };
 }

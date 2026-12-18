@@ -1,6 +1,0 @@
-[
-  { "seq": 1, "region": "home" },
-  { "seq": 2, "region": "base-a", "leg": "Directions from Home to Base A" },
-  { "seq": 3, "region": "base-b", "leg": "Directions from Base A to Base B" },
-  { "seq": 4, "region": "base-a", "leg": "Directions from Base B to Base A" }
-]
