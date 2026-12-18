@@ -9,6 +9,7 @@
 | Date | By | Description |
 | --- | --- | --- |
 | 2026-12-17 | Tim and Claude | Proposed, from the design review (#1, #2) |
+| 2026-12-18 | Tim | Cloudflare resources are created by hand; the CI token is scoped to them and can create nothing (#13) |
 
 ## Context
 
@@ -234,7 +235,7 @@ wrangler.toml  env.dev (workers.dev) and env.prod (trip.zerpzorp.com), each with
 
 **Limits on what touches Cloudflare**
 
-- The GitHub Actions API token can only edit Workers scripts and D1 on the account. It has no zone or DNS permissions.
+- Tim creates each environment's Worker and D1 database by hand. The GitHub Actions API token is scoped to those two resources: it can deploy, migrate and load data, but can't create, delete or reach anything else, and has no zone or DNS permissions. Letting CI create resources would need an Admin token, and a mistake with one could reach the zerpzorp.com setup, which we can't easily rebuild.
 - The dev environment uses only a `workers.dev` address, so it never touches the zerpzorp.com zone.
 - Attaching `trip.zerpzorp.com` to the prod Worker is the only step that changes the zone. It’s done once, at Gate 2 (see `CLAUDE.md`, Boundaries), and only adds the one hostname. No existing DNS records are changed.
 - Claude never creates Cloudflare tokens, never changes zone settings, and doesn’t run `wrangler` against Cloudflare outside the steps a gate approved.
@@ -250,7 +251,7 @@ wrangler.toml  env.dev (workers.dev) and env.prod (trip.zerpzorp.com), each with
 2. Delete the prod and dev Workers and both D1 databases, and remove the custom domain.
 3. Archive the repos.
 
-A bootstrap workflow (create the D1 database if it’s missing, run the migrations, load the trip data, deploy) can rebuild either environment from GitHub.
+Either environment can be rebuilt from GitHub: create the two resources by hand ([provisioning runbook](../runbooks/provision-an-environment.md)), then the workflows migrate, deploy and load the trip data.
 
 ## Consequences
 
