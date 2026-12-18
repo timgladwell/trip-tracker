@@ -6,7 +6,7 @@ html, body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #1c1c1e; ba
 .figures { display: flex; gap: 1.5rem; margin: 0 0 .75rem; }
 .figures div { flex: 1; }
 .figures dt { font-size: .8rem; text-transform: uppercase; color: #666; }
-.figures dd { margin: 0; font-size: 1.5rem; font-weight: 600; }
+.figures dd { margin: 0; font-size: clamp(1.15rem, 5.5vw, 1.5rem); font-weight: 600; white-space: nowrap; }
 #unit, #stops-toggle { font: inherit; padding: .4rem .8rem; border: 1px solid #888; border-radius: .4rem; background: #fff; }
 h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .stops { list-style: none; margin: 0; padding: 0; }

@@ -9,7 +9,7 @@ Layers, all in art/marker/:
   (the reindeer is drawn here, in reindeer(), east-facing; west is its mirror)
 
 Outputs:
-  public/img/marker.webp, marker-west.webp   composites at 2.4x the display size
+  public/img/marker.webp, marker-west.webp   composites at SCALE x the display size
   public/favicon-32.png                      from public/favicon.svg (hand-drawn, in
                                          the same colours) via headless Chrome
   art/marker/anchors.json                    the nose, in image px and CSS px
@@ -32,8 +32,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 LAYERS = ROOT / "art" / "marker"
 IMG = ROOT / "public" / "img"
-SCALE = 2.4            # image px per CSS px
-W, H = 360, 190        # image px; shown at 150 x 79
+SCALE = 3.6            # image px per CSS px: the display scale (#84)
+W, H = 360, 190        # image px; shown at W / SCALE x H / SCALE CSS px
 SLEIGH_W = 192
 EAST_SLEIGH_X = 0      # sleigh offset in the east image
 WEST_SLEIGH_X = W - SLEIGH_W
