@@ -7,7 +7,8 @@
     "test": "vitest run && vitest run --config vitest.node.config.ts",
     "test:node": "vitest run --config vitest.node.config.ts",
     "typecheck": "tsc --noEmit",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local"
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "vendor": "mkdir -p public/vendor/leaflet && cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css public/vendor/leaflet/ && cp -r node_modules/leaflet/dist/images public/vendor/leaflet/"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
@@ -15,5 +16,8 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
     "wrangler": "^4.176.0"
+  },
+  "dependencies": {
+    "leaflet": "1.9"
   }
 }
