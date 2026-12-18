@@ -1,0 +1,51 @@
+# Applies the route committed in the private trip-data repo to the dev D1
+# database: stage 5 of docs/runbooks/load-trip-data.md. Manual only. It applies
+# the SQL already committed under trip-data's processed/, so D1 always matches
+# a file in source control, then reruns recompute until done.
+name: Load route (dev)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          object-format: sha256
+      - uses: actions/checkout@v6
+        with:
+          repository: timgladwell/trip-data
+          ssh-key: ${{ secrets.TRIP_DATA_DEPLOY_KEY }}
+          object-format: sha256
+          path: trip-data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx -y npm@11 ci
+      - name: Validate the committed processed files
+        run: node scripts/validate-trip-data.mjs trip-data
+      - name: Apply the newest route SQL
+        run: |
+          sql=$(ls trip-data/processed/route-v*.sql | sort -V | tail -1)
+          echo "Applying $(basename "$sql")" >> "$GITHUB_STEP_SUMMARY"
+          npx wrangler d1 execute DB --env dev --remote --file "$sql"
+      - name: Recompute derived fields
+        env:
+          DEV_INGEST_TOKEN: ${{ secrets.DEV_INGEST_TOKEN }}
+          DEV_URL: ${{ vars.DEV_URL }}
+        run: |
+          [ -n "$DEV_URL" ] || { echo "Set the DEV_URL repository variable to the dev Worker's address" >&2; exit 1; }
+          for i in $(seq 1 200); do
+            r=$(curl -fsS -X POST -H "Authorization: Bearer $DEV_INGEST_TOKEN" "$DEV_URL/admin/recompute")
+            echo "$r"
+            echo "$r" | grep -q '"done":true' && exit 0
+          done
+          echo "recompute did not finish" >&2; exit 1
