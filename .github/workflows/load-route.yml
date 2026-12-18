@@ -1,18 +1,26 @@
-# Applies the route committed in the private trip-data repo to the dev D1
-# database: stage 5 of docs/runbooks/load-trip-data.md. Manual only. It applies
+# Applies the route committed in the private trip-data repo to an environment's
+# D1 database: stage 5 of docs/runbooks/load-trip-data.md. Manual only; prod
+# only at Gate 2 (#17) or after it. It applies
 # the SQL already committed under trip-data's processed/, so D1 always matches
 # a file in source control, then reruns recompute until done.
-name: Load route (dev)
+name: Load route
+run-name: Load route (${{ inputs.environment }})
 on:
   workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [dev, prod]
+        default: dev
 permissions:
   contents: read
 jobs:
   load:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: dev
+    environment: ${{ inputs.environment }}
     env:
+      E: ${{ inputs.environment }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_SEND_METRICS: "false"
@@ -46,22 +54,23 @@ jobs:
         run: |
           sql=$(ls trip-data/processed/route-v*.sql | sort -V | tail -1)
           version=$(basename "$sql" .sql); version=${version#route-v}
-          have=$(npx wrangler d1 execute DB --env dev --remote --json \
+          have=$(npx wrangler d1 execute DB --env "$E" --remote --json \
             --command "SELECT COUNT(*) AS n FROM route_versions WHERE version = $version" | jq '.[0].results[0].n')
           if [ "$have" = "0" ]; then
             echo "Applying $(basename "$sql")" >> "$GITHUB_STEP_SUMMARY"
-            npx wrangler d1 execute DB --env dev --remote --file "$sql"
+            npx wrangler d1 execute DB --env "$E" --remote --file "$sql"
           else
             echo "Route version $version is already loaded; not reapplied" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Recompute derived fields
         env:
-          DEV_INGEST_TOKEN: ${{ secrets.DEV_INGEST_TOKEN }}
+          # TEMPORARY(until: 2026-12-21, issue: #17): see deploy.yml.
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN || secrets.DEV_INGEST_TOKEN }}
           DEPLOYED_URL: ${{ vars.DEPLOYED_URL }}
         run: |
-          [ -n "$DEPLOYED_URL" ] || { echo "Set the DEPLOYED_URL variable on the dev environment to the dev Worker's address" >&2; exit 1; }
+          [ -n "$DEPLOYED_URL" ] || { echo "Set the DEPLOYED_URL variable on the $E environment to its address" >&2; exit 1; }
           for i in $(seq 1 200); do
-            r=$(curl -sS --fail-with-body -X POST -H "Authorization: Bearer $DEV_INGEST_TOKEN" "$DEPLOYED_URL/admin/recompute")
+            r=$(curl -sS --fail-with-body -X POST -H "Authorization: Bearer $INGEST_TOKEN" "$DEPLOYED_URL/admin/recompute")
             echo "$r"
             echo "$r" | grep -q '"done":true' && exit 0
           done

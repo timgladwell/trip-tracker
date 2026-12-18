@@ -57,6 +57,9 @@ migrations_dir = "migrations"
 workers_dev = false
 vars = { DELAY_SECONDS = "3600" }
 
+[env.prod.version_metadata]
+binding = "CF_VERSION_METADATA"
+
 [[env.prod.d1_databases]]
 binding = "DB"
 database_name = "trip-prod"
