@@ -11,8 +11,19 @@ export const LOOKAHEAD_M = 150_000;
 export const MAX_OFF_M = 25_000;
 /** After this long off-route (seconds), the search widens to the whole route ahead. */
 export const OFF_ROUTE_WIDEN_S = 1800;
-
 export type DeriveState = { cursorM: number; offSince: number | null; visited: string[] };
+
+/**
+ * How far ahead of the cursor one update may move it (#42): the position of the second stop
+ * occurrence strictly ahead, or the route end if fewer. That allows a detour that bypasses the
+ * next stop and arrives at the one after, and nothing further, so a weather detour along a
+ * later leg's highway cannot skip "left to go" ahead. Structural, not a distance, because legs
+ * run from ~20 km to ~700 km and a fixed number would have to be hand-kept against the route.
+ */
+export function forwardLimitM(route: ActiveRoute, cursorM: number, total: number): number {
+  const ahead = route.stops.map((x) => x.routeM).filter((m) => m > cursorM).sort((a, b) => a - b);
+  return ahead.length >= 2 ? ahead[1] : total;
+}
 
 export type DerivePoint = {
   fixTs: number;
@@ -36,6 +47,7 @@ export function step(
   const region = found?.id ?? null;
   const visited = found && !s.visited.includes(found.id) ? [...s.visited, found.id] : s.visited;
   const total = routeLength(route.route);
+  const limitM = forwardLimitM(route, s.cursorM, total);
 
   let cursorM = s.cursorM;
   let offSince = s.offSince;
@@ -43,7 +55,9 @@ export function step(
 
   if (found?.kind === 'stop') {
     const occ = nearestOccurrence(
-      route.stops.filter((x) => x.regionId === found.id).map((x) => x.routeM),
+      route.stops
+        .filter((x) => x.regionId === found.id && x.routeM <= limitM)
+        .map((x) => x.routeM),
       cursorM,
     );
     if (occ !== null) {
@@ -54,11 +68,15 @@ export function step(
   }
 
   if (routeM === null) {
-    let snap = snapForward(route.route, fine, cursorM, LOOKAHEAD_M, MAX_OFF_M);
+    // snapForward searches whole segments that overlap its window, so a long segment can
+    // project past the window; `within` drops any snap that lands beyond limitM.
+    const within = (x: { routeM: number; offM: number } | null) =>
+      x && x.routeM <= limitM ? x : null;
+    let snap = within(snapForward(route.route, fine, cursorM, LOOKAHEAD_M, MAX_OFF_M));
     if (!snap) {
       offSince = offSince ?? p.fixTs;
       if (p.fixTs - offSince > OFF_ROUTE_WIDEN_S) {
-        snap = snapForward(route.route, fine, cursorM, total - cursorM, MAX_OFF_M);
+        snap = within(snapForward(route.route, fine, cursorM, limitM - cursorM, MAX_OFF_M));
       }
     }
     if (snap) {

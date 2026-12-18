@@ -1,0 +1,40 @@
+{
+  "stops": [
+    {
+      "seq": 1,
+      "region": "a"
+    },
+    {
+      "seq": 2,
+      "region": "b"
+    },
+    {
+      "seq": 3,
+      "region": "c"
+    },
+    {
+      "seq": 4,
+      "region": "f"
+    },
+    {
+      "seq": 5,
+      "region": "g"
+    },
+    {
+      "seq": 6,
+      "region": "d"
+    },
+    {
+      "seq": 7,
+      "region": "e"
+    }
+  ],
+  "legs": [
+    "01-a-b.geojson",
+    "02-b-c.geojson",
+    "03-c-f.geojson",
+    "04-f-g.geojson",
+    "05-g-d.geojson",
+    "06-d-e.geojson"
+  ]
+}

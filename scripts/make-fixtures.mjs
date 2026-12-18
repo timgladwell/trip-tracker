@@ -191,9 +191,15 @@ const lineJson = (xs, n = 0) =>
     properties: {},
     geometry: { type: 'LineString', coordinates: xs.map((x) => { const p = altPoint(x, n); return [+p.lon.toFixed(6), +p.lat.toFixed(6)]; }) },
   });
-const altBox = (id, name, x) => {
-  const c = altPoint(x, 0);
-  return { id, name, kind: 'stop', south: +(c.lat - 0.03).toFixed(4), west: +(c.lon - 0.05).toFixed(4), north: +(c.lat + 0.03).toFixed(4), east: +(c.lon + 0.05).toFixed(4) };
+const lineXY = (waypoints) =>
+  JSON.stringify({
+    type: 'Feature',
+    properties: {},
+    geometry: { type: 'LineString', coordinates: waypoints.map(([x, n]) => { const p = altPoint(x, n); return [+p.lon.toFixed(6), +p.lat.toFixed(6)]; }) },
+  });
+const altBox = (id, name, x, n = 0, kind = 'stop') => {
+  const c = altPoint(x, n);
+  return { id, name, kind, south: +(c.lat - 0.03).toFixed(4), west: +(c.lon - 0.05).toFixed(4), north: +(c.lat + 0.03).toFixed(4), east: +(c.lon + 0.05).toFixed(4) };
 };
 const range = (a, b, step) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
 
@@ -215,6 +221,25 @@ async function writeAltRoutes() {
         '03-base-next-stop.geojson': lineJson(range(0, 100, 10)),
       },
       regions: [altBox('base', 'Base', 0), altBox('day-trip', 'Day Trip', 40), altBox('next-stop', 'Next Stop', 100)],
+    },
+    // #42: A -> B -> C east along n=0, then a loop east and north and back west along n=100
+    // (G -> D -> E), so a later highway runs 100 km north of the B -> C leg. Every leg is
+    // <= 100 km; D is 400 km of route past B. A place region sits on the n=100 highway.
+    weather: {
+      stops: ['a', 'b', 'c', 'f', 'g', 'd', 'e'],
+      legs: {
+        '01-a-b.geojson': lineXY([[0, 0], [100, 0]]),
+        '02-b-c.geojson': lineXY([[100, 0], [200, 0]]),
+        '03-c-f.geojson': lineXY([[200, 0], [300, 0]]),
+        '04-f-g.geojson': lineXY([[300, 0], [300, 100]]),
+        '05-g-d.geojson': lineXY([[300, 100], [200, 100]]),
+        '06-d-e.geojson': lineXY([[200, 100], [100, 100]]),
+      },
+      regions: [
+        altBox('a', 'A', 0), altBox('b', 'B', 100), altBox('c', 'C', 200), altBox('f', 'F', 300),
+        altBox('g', 'G', 300, 100), altBox('d', 'D', 200, 100), altBox('e', 'E', 100, 100),
+        altBox('hillton', 'Hillton', 150, 100, 'place'),
+      ],
     },
   };
   for (const [dir, r] of Object.entries(routes)) {
@@ -238,6 +263,9 @@ const FIXTURES = {
   'alt-detour-35km.gpx': () => altGpx('alt-detour-35km', [[0, 0], [45, 0], [60, 35], [100, 35], [115, 0], [150, 0]]),
   // Case 4 (day-trip route): leave base straight for the next stop, skipping the day trip.
   'alt-skipped-day-trip.gpx': () => altGpx('alt-skipped-day-trip', [[0, 0], [110, 0]]),
+  // #42: start in B, leave north for the n=100 highway, drive it east through Hillton and D's
+  // region (x=200), then drop south to C.
+  'alt-weather-detour.gpx': () => altGpx('alt-weather-detour', [[100, 0], [110, 100], [200, 100], [200, 0]]),
   'sample-route.gpx': sampleRoute,
   'double-pass.gpx': doublePass,
   'out-and-back.gpx': outAndBack,

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "a",
+    "name": "A",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -81.105,
+    "north": 43.08,
+    "east": -81.005
+  },
+  {
+    "id": "b",
+    "name": "B",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -79.8743,
+    "north": 43.08,
+    "east": -79.7743
+  },
+  {
+    "id": "c",
+    "name": "C",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -78.6437,
+    "north": 43.08,
+    "east": -78.5437
+  },
+  {
+    "id": "f",
+    "name": "F",
+    "kind": "stop",
+    "south": 43.02,
+    "west": -77.413,
+    "north": 43.08,
+    "east": -77.313
+  },
+  {
+    "id": "g",
+    "name": "G",
+    "kind": "stop",
+    "south": 43.9193,
+    "west": -77.413,
+    "north": 43.9793,
+    "east": -77.313
+  },
+  {
+    "id": "d",
+    "name": "D",
+    "kind": "stop",
+    "south": 43.9193,
+    "west": -78.6437,
+    "north": 43.9793,
+    "east": -78.5437
+  },
+  {
+    "id": "e",
+    "name": "E",
+    "kind": "stop",
+    "south": 43.9193,
+    "west": -79.8743,
+    "north": 43.9793,
+    "east": -79.7743
+  },
+  {
+    "id": "hillton",
+    "name": "Hillton",
+    "kind": "place",
+    "south": 43.9193,
+    "west": -79.259,
+    "north": 43.9793,
+    "east": -79.159
+  }
+]
