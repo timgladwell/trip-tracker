@@ -9,7 +9,7 @@ import {
   step,
   type DeriveState,
 } from "../worker/derive";
-import { pointAt, prepareRoute, routeLength } from "../worker/geo";
+import { pointAt, prepareRoute, routeLength, snapPrivate } from "../worker/geo";
 import worker from "../worker/index";
 import { handlePing } from "../worker/ingest";
 import { rebuildSummaries, recomputeChunk } from "../worker/recompute";
@@ -278,5 +278,113 @@ describe("POST /admin/recompute", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ done: true, processed: 2 });
     expect((await rows()).every((x) => x.route_m !== null)).toBe(true);
+  });
+});
+
+// ---- Alternate highways and skipped day trips (#38) ----------------------------------
+// Planned routes and tracks come from scripts/make-fixtures.mjs (synthetic, flat local grid).
+// Tracks are fed to step() as the Worker sees them: snapped to the 1 km private grid, 40 s apart.
+
+const altRaw = import.meta.glob("./fixtures/alt-routes/**/*", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
+const gpxRaw = import.meta.glob("./fixtures/gpx/alt-*.gpx", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
+
+async function loadAltRoute(dir: "highway" | "day-trip"): Promise<ActiveRoute> {
+  const base = `./fixtures/alt-routes/${dir}/processed/`;
+  const legs: Record<string, unknown> = {};
+  for (const k of Object.keys(altRaw)) if (k.startsWith(`${base}legs/`)) legs[k.slice(`${base}legs/`.length)] = JSON.parse(altRaw[k]);
+  const data: TripData = { route: JSON.parse(altRaw[`${base}route.json`]), regions: JSON.parse(altRaw[`${base}regions.json`]), legs };
+  for (const t of ["state", "trail_cells", "region_visits", "points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
+    await env.DB.exec(`DELETE FROM ${t}`);
+  }
+  clearRouteCache();
+  await env.DB.batch(buildRouteStatements(data, 1, 1000).map((s) => env.DB.prepare(s.sql).bind(...s.params)));
+  return (await loadActiveRoute(env.DB))!;
+}
+
+type Sample = { km: number; routeM: number | null; remainM: number; region: string | null; cursorM: number };
+function drive(r: ActiveRoute, file: string): Sample[] {
+  const pts = [...gpxRaw[`./fixtures/gpx/${file}`].matchAll(/<trkpt lat="([^"]+)" lon="([^"]+)"/g)];
+  let s = initialState();
+  return pts.map((m, i) => {
+    const fine = snapPrivate({ lat: Number(m[1]), lon: Number(m[2]) });
+    const out = step(r, s, { fixTs: T0 + i * 40, fineLat: fine.lat, fineLon: fine.lon, cellLat: 0, cellLon: 0 });
+    s = out.state;
+    return { km: i, routeM: out.out.routeM, remainM: out.out.remainM, region: out.out.region, cursorM: s.cursorM };
+  });
+}
+const nonDecreasing = (xs: number[]) => xs.every((x, i) => i === 0 || x >= xs[i - 1]);
+
+describe("alternate highway (#38)", () => {
+  let hw: ActiveRoute;
+  beforeEach(async () => {
+    hw = await loadAltRoute("highway");
+  });
+
+  // Planned position (km along the plan) of a track fix: the fixtures run due east, so it is
+  // the fix's east distance from the start, which the fix index tracks only on straight stretches.
+  // Instead of indexing fixes, compare the end of the track and the first fix back on the plan.
+  const total = () => routeLength(hw.route);
+  const checkParallel = (file: string) => {
+    const run = drive(hw, file);
+    expect(run.every((x) => x.routeM !== null)).toBe(true); // never off-route
+    expect(nonDecreasing(run.map((x) => x.routeM!))).toBe(true);
+    for (const x of run) expect(x.remainM).toBeCloseTo(total() - x.routeM!, 3);
+    // The track ends 150 km along the plan; left to go there is the on-plan value.
+    expect(Math.abs(run[run.length - 1].remainM - (total() - 150_000))).toBeLessThan(2000);
+    return run;
+  };
+
+  it("case 1: parallel highway ~8 km away never goes off-route; remain right at the rejoin", () => {
+    const run = checkParallel("alt-parallel-8km.gpx");
+    // Fixes 0..39 are on the plan, so the first fix on the second ramp down, at x = 100 km, ends
+    // 6 km later back on the plan at x = 106 km. Find the first fix of the final straight stretch.
+    const rejoin = run.find((x, i) => i > 60 && x.routeM! >= 106_000)!;
+    expect(Math.abs(rejoin.remainM - (total() - rejoin.routeM!))).toBeLessThan(2000);
+    expect(rejoin.routeM!).toBeLessThan(108_500);
+  });
+
+  it("case 2: parallel highway ~15 km away, bending to ~20 km, never goes off-route", () => {
+    const run = checkParallel("alt-parallel-15km.gpx");
+    const rejoin = run.find((x, i) => i > 60 && x.routeM! >= 100_000)!;
+    expect(rejoin.routeM!).toBeLessThan(102_500);
+  });
+
+  it("case 3: detour ~35 km away is off-route while away, holds the cursor, and rejoins without going backwards", () => {
+    const run = drive(hw, "alt-detour-35km.gpx");
+    const off = run.filter((x) => x.routeM === null);
+    expect(off.length).toBeGreaterThan(20);
+    const firstOff = run.indexOf(off[0]);
+    const lastOff = run.indexOf(off[off.length - 1]);
+    // Off-route is one contiguous stretch.
+    expect(lastOff - firstOff + 1).toBe(off.length);
+    // Cursor and left-to-go hold for the whole stretch.
+    expect(new Set(off.map((x) => x.cursorM)).size).toBe(1);
+    expect(new Set(off.map((x) => x.remainM)).size).toBe(1);
+    expect(off[0].cursorM).toBe(run[firstOff - 1].cursorM);
+    // Progress resumes on the first sample back within 25 km and never goes backwards.
+    const resumed = run[lastOff + 1];
+    expect(resumed.routeM).not.toBeNull();
+    expect(resumed.routeM!).toBeGreaterThanOrEqual(off[0].cursorM);
+    expect(nonDecreasing(run.filter((x) => x.routeM !== null).map((x) => x.routeM!))).toBe(true);
+    const last = run[run.length - 1];
+    expect(Math.abs(last.remainM - (routeLength(hw.route) - 150_000))).toBeLessThan(2000);
+  });
+});
+
+describe("skipped day trip (#38)", () => {
+  it("case 4: leaving base straight for the next stop is right again by the next stop region", async () => {
+    const r = await loadAltRoute("day-trip");
+    const run = drive(r, "alt-skipped-day-trip.gpx");
+    // Correct progress at km k of the track is 80 km (the skipped out-and-back) + k.
+    // (Only up to the next stop: the track runs 10 km past it, beyond the end of the route.)
+    const upto = run.filter((x) => x.km <= 100);
+    const err = upto.map((x) => (x.routeM === null ? null : x.routeM - (80_000 + x.km * 1000)));
+    const wrong = upto.filter((_, i) => err[i] === null || Math.abs(err[i]!) > 15_000);
+    const lastWrongKm = wrong.length ? wrong[wrong.length - 1].km : -1;
+    console.log(`#38 case 4: wrong >15 km for ${wrong.length} fixes, last at track km ${lastWrongKm}; max error ${Math.max(...err.map((e) => Math.abs(e ?? 0))) / 1000} km; profile ${upto.filter((x) => x.km % 5 === 0).map((x) => `${x.km}:${x.region ?? ""}:${x.routeM === null ? "off" : Math.round(x.routeM / 1000)}`).join(" ")}`);
+    const nextStop = run.find((x) => x.region === "next-stop")!;
+    expect(nextStop.routeM).toBe(r.stops[3].routeM);
+    expect(lastWrongKm).toBeLessThan(nextStop.km);
+    expect(run[run.length - 1].remainM).toBeLessThan(2000); // past the next stop, at the end of the route
   });
 });

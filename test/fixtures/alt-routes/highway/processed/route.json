@@ -1,0 +1,15 @@
+{
+  "stops": [
+    {
+      "seq": 1,
+      "region": "west-end"
+    },
+    {
+      "seq": 2,
+      "region": "east-end"
+    }
+  ],
+  "legs": [
+    "01-west-east.geojson"
+  ]
+}

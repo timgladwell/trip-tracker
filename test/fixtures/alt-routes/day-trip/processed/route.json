@@ -1,0 +1,25 @@
+{
+  "stops": [
+    {
+      "seq": 1,
+      "region": "base"
+    },
+    {
+      "seq": 2,
+      "region": "day-trip"
+    },
+    {
+      "seq": 3,
+      "region": "base"
+    },
+    {
+      "seq": 4,
+      "region": "next-stop"
+    }
+  ],
+  "legs": [
+    "01-base-day-trip.geojson",
+    "02-day-trip-base.geojson",
+    "03-base-next-stop.geojson"
+  ]
+}
