@@ -27,6 +27,7 @@ Creating or recreating something.
 
 | Runbook | For |
 | --- | --- |
+| [Provision an environment](runbooks/provision-an-environment.md) | Creating dev or prod on Cloudflare: the hand-made resources, the scoped token and the GitHub secrets |
 
 ## Retired
 
