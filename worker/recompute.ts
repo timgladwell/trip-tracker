@@ -64,7 +64,8 @@ export async function recomputeChunk(
   if (done) {
     // Regions changed, so rebuild the summaries after the last update lands and before the
     // pending flags are cleared (a crash in between just repeats the final chunk).
-    await db.batch(stmts);
+    // D1 rejects an empty batch, which is what a database with no points yet gives.
+    if (stmts.length) await db.batch(stmts);
     await rebuildSummaries(db);
     await db.batch([
       db.prepare(UPSERT_STATE).bind('derive', JSON.stringify({ version: route.version, state })),

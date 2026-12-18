@@ -40,11 +40,20 @@ jobs:
       - run: npx -y npm@11 ci
       - name: Validate the committed processed files
         run: node scripts/validate-trip-data.mjs trip-data
+      # Skips a version D1 already has, so the workflow can be rerun (e.g. after
+      # a failed recompute) without tripping route_versions' primary key.
       - name: Apply the newest route SQL
         run: |
           sql=$(ls trip-data/processed/route-v*.sql | sort -V | tail -1)
-          echo "Applying $(basename "$sql")" >> "$GITHUB_STEP_SUMMARY"
-          npx wrangler d1 execute DB --env dev --remote --file "$sql"
+          version=$(basename "$sql" .sql); version=${version#route-v}
+          have=$(npx wrangler d1 execute DB --env dev --remote --json \
+            --command "SELECT COUNT(*) AS n FROM route_versions WHERE version = $version" | jq '.[0].results[0].n')
+          if [ "$have" = "0" ]; then
+            echo "Applying $(basename "$sql")" >> "$GITHUB_STEP_SUMMARY"
+            npx wrangler d1 execute DB --env dev --remote --file "$sql"
+          else
+            echo "Route version $version is already loaded; not reapplied" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Recompute derived fields
         env:
           DEV_INGEST_TOKEN: ${{ secrets.DEV_INGEST_TOKEN }}
@@ -52,7 +61,7 @@ jobs:
         run: |
           [ -n "$DEPLOYED_URL" ] || { echo "Set the DEPLOYED_URL variable on the dev environment to the dev Worker's address" >&2; exit 1; }
           for i in $(seq 1 200); do
-            r=$(curl -fsS -X POST -H "Authorization: Bearer $DEV_INGEST_TOKEN" "$DEPLOYED_URL/admin/recompute")
+            r=$(curl -sS --fail-with-body -X POST -H "Authorization: Bearer $DEV_INGEST_TOKEN" "$DEPLOYED_URL/admin/recompute")
             echo "$r"
             echo "$r" | grep -q '"done":true' && exit 0
           done
