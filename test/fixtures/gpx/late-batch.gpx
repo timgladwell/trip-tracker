@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="trip-tracker make-fixtures" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>late-batch</name>
+    <trkseg>
+      <trkpt lat="41.008993" lon="-81.500000">
+        <time>2026-12-20T09:00:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.017986" lon="-81.500000">
+        <time>2026-12-20T09:01:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.026980" lon="-81.500000">
+        <time>2026-12-20T09:02:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.035973" lon="-81.500000">
+        <time>2026-12-20T09:02:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.044966" lon="-81.500000">
+        <time>2026-12-20T09:03:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.053959" lon="-81.500000">
+        <time>2026-12-20T09:04:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.062952" lon="-81.500000">
+        <time>2026-12-20T09:04:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.071946" lon="-81.500000">
+        <time>2026-12-20T09:05:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.080939" lon="-81.500000">
+        <time>2026-12-20T09:06:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.089932" lon="-81.500000">
+        <time>2026-12-20T09:06:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.098925" lon="-81.500000">
+        <time>2026-12-20T09:07:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.107918" lon="-81.500000">
+        <time>2026-12-20T09:08:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116912" lon="-81.500000">
+        <time>2026-12-20T09:08:40-05:00</time>
+      </trkpt>
+    </trkseg>
+    <trkseg>
+      <desc>late</desc>
+      <trkpt lat="41.116911" lon="-81.488063">
+        <time>2026-12-20T09:09:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116910" lon="-81.476125">
+        <time>2026-12-20T09:10:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116910" lon="-81.464188">
+        <time>2026-12-20T09:10:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116909" lon="-81.452251">
+        <time>2026-12-20T09:11:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116909" lon="-81.440313">
+        <time>2026-12-20T09:12:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116908" lon="-81.428376">
+        <time>2026-12-20T09:12:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116907" lon="-81.416439">
+        <time>2026-12-20T09:13:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116907" lon="-81.404502">
+        <time>2026-12-20T09:14:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116906" lon="-81.392564">
+        <time>2026-12-20T09:14:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116905" lon="-81.380627">
+        <time>2026-12-20T09:15:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116905" lon="-81.368690">
+        <time>2026-12-20T09:16:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116904" lon="-81.356752">
+        <time>2026-12-20T09:16:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116904" lon="-81.344815">
+        <time>2026-12-20T09:17:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.116903" lon="-81.332878">
+        <time>2026-12-20T09:18:00-05:00</time>
+      </trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="41.107910" lon="-81.332878">
+        <time>2026-12-20T09:18:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.098917" lon="-81.332878">
+        <time>2026-12-20T09:19:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.089923" lon="-81.332878">
+        <time>2026-12-20T09:20:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.080930" lon="-81.332878">
+        <time>2026-12-20T09:20:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.071937" lon="-81.332878">
+        <time>2026-12-20T09:21:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.062944" lon="-81.332878">
+        <time>2026-12-20T09:22:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.053951" lon="-81.332878">
+        <time>2026-12-20T09:22:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.044957" lon="-81.332878">
+        <time>2026-12-20T09:23:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.035964" lon="-81.332878">
+        <time>2026-12-20T09:24:00-05:00</time>
+      </trkpt>
+      <trkpt lat="41.026971" lon="-81.332878">
+        <time>2026-12-20T09:24:40-05:00</time>
+      </trkpt>
+      <trkpt lat="41.017978" lon="-81.332878">
+        <time>2026-12-20T09:25:20-05:00</time>
+      </trkpt>
+      <trkpt lat="41.008985" lon="-81.332878">
+        <time>2026-12-20T09:26:00-05:00</time>
+      </trkpt>
+      <trkpt lat="40.999991" lon="-81.332878">
+        <time>2026-12-20T09:26:40-05:00</time>
+      </trkpt>
+    </trkseg>
+  </trk>
+</gpx>

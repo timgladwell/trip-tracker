@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config vitest.node.config.ts",
+    "test:node": "vitest run --config vitest.node.config.ts",
     "typecheck": "tsc --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply DB --local"
   },
