@@ -1,6 +1,0 @@
-[
-  { "id": "home", "name": "Home", "kind": "stop" },
-  { "id": "base-a", "name": "Base A", "kind": "stop" },
-  { "id": "base-b", "name": "Base B", "kind": "stop", "sizeKm": 40 },
-  { "id": "town-c", "name": "Town C", "kind": "place" }
-]

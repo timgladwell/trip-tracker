@@ -4,6 +4,9 @@
 // Stage 3 of docs/runbooks/load-trip-data.md. Validates <dir>/processed/ with the Worker's own
 // validateTripData, then renders the SQL that load-route would write and checks that every
 // statement is under D1's 100,000-byte statement limit. Writes nothing; exits 1 on any problem.
+// It also lists the KML's waypoints (destinations in neither Stops nor Places) so a typo in a
+// stop name is visible; that list is informational and never fails validation.
+import { readTripKml } from './convert-lib.mjs';
 import { readProcessed } from './processed-io.mjs';
 import { renderStatement } from './route-sql.mjs';
 import { importTs } from './ts-bundle.mjs';
@@ -22,7 +25,8 @@ export async function validateTripData(dir) {
     return { file, points: valid.legCoords[i].length, bytes: sizes[idx] };
   });
   const tooBig = sizes.map((bytes, i) => ({ bytes, sql: statements[i].sql })).filter((s) => s.bytes >= D1_STATEMENT_LIMIT);
-  return { legs, statements: statements.length, stops: valid.route.stops.length, regions: valid.regions.length, tooBig };
+  const waypoints = await readTripKml(dir).then((p) => p.waypoints, () => []);
+  return { waypoints, legs, statements: statements.length, stops: valid.route.stops.length, regions: valid.regions.length, tooBig };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -34,6 +38,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const r = await validateTripData(dir);
     console.log(`${r.stops} stops, ${r.legs.length} legs, ${r.regions} regions, ${r.statements} statements`);
+    if (r.waypoints.length) console.log(`waypoints (not in Stops or Places, so no region): ${r.waypoints.join('; ')}`);
     for (const l of r.legs) console.log(`  ${l.file}: ${l.points} points, INSERT ${l.bytes} bytes`);
     if (r.tooBig.length) {
       for (const s of r.tooBig) console.error(`statement of ${s.bytes} bytes is over D1's ${D1_STATEMENT_LIMIT}-byte limit: ${s.sql.slice(0, 40)}...`);

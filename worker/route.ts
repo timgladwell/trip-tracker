@@ -1,7 +1,7 @@
 // Route data model: trip-data format, validation, SQL for a route version, cached loader.
 //
 // TRIP-DATA FORMAT: the `processed/` directory of the private trip-data repo, written by
-// scripts/convert-trip-data.mjs from the authored files (see docs/runbooks/load-trip-data.md
+// scripts/convert-trip-data.mjs from the My Maps KML (see docs/runbooks/load-trip-data.md
 // for the whole pipeline and the authored format).
 //
 //   processed/route.json

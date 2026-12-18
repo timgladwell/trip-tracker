@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+  <name>Broken join</name>
+  <Folder>
+    <name>Stops</name>
+    <Placemark>
+      <name>Home</name>
+      <Point><coordinates>-82.0,41.0,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>Base A</name>
+      <Point><coordinates>-81.0,41.5,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>Base B</name>
+      <Point><coordinates>-80.0,42.5,0</coordinates></Point>
+    </Placemark>
+  </Folder>
+  <Folder>
+    <name>Directions from Home to Base A</name>
+    <Placemark>
+      <name>d1</name>
+      <LineString><coordinates>-82.0,41.0,0 -81.5,41.25,0 -81.0,41.5,0</coordinates></LineString>
+    </Placemark>
+    <Placemark>
+      <name>Home</name>
+      <Point><coordinates>-82.0,41.0,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>Base A</name>
+      <Point><coordinates>-81.0,41.5,0</coordinates></Point>
+    </Placemark>
+  </Folder>
+  <Folder>
+    <name>Directions from Base B to Home</name>
+    <Placemark>
+      <name>d2</name>
+      <LineString><coordinates>-80.0,42.5,0 -81.0,41.7,0 -82.0,41.0,0</coordinates></LineString>
+    </Placemark>
+    <Placemark>
+      <name>Base B</name>
+      <Point><coordinates>-80.0,42.5,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>Home</name>
+      <Point><coordinates>-82.0,41.0,0</coordinates></Point>
+    </Placemark>
+  </Folder>
+</Document>
+</kml>
