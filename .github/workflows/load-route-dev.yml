@@ -17,8 +17,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_SEND_METRICS: "false"
     steps:
-      - uses: actions/checkout@v6
-      # actions/checkout@v6 fails on this SHA-256 repo over SSH ("mismatched
+      - uses: actions/checkout@v7
+      # actions/checkout (v6) fails on this SHA-256 repo over SSH ("mismatched
       # algorithms: client sha1; server sha256", run 50390309194), though it
       # works over HTTPS for trip-tracker itself. So: a sha256 repo by hand,
       # with GitHub's published host key pinned rather than keyscanned.
@@ -34,7 +34,7 @@ jobs:
             fetch -q --depth=1 git@github.com:timgladwell/trip-data.git main
           git -C trip-data checkout -q FETCH_HEAD
           rm ~/.ssh/trip-data
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npx -y npm@11 ci

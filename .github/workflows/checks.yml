@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # actions/checkout@v6 works on this SHA-256 repo with no options (measured,
-      # Deploy dev run 50383937444); v4 failed on it (PR #43).
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v4
+      # actions/checkout works on this SHA-256 repo over HTTPS with no options
+      # (v6 measured in Deploy dev run 50383937444); v4 failed on it (PR #43).
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npx -y npm@11 ci
