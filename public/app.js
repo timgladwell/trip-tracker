@@ -92,14 +92,19 @@ function renderMap() {
   if (state?.latest) {
     const c = state.latest.cell;
     L.circle(c, { radius: FUZZ_RADIUS_M, color: "#c0392b", weight: 2, fillOpacity: 0.2 }).addTo(layers);
-    L.circleMarker(c, { radius: 5, color: "#c0392b", fillColor: "#c0392b", fillOpacity: 1 }).addTo(layers);
+    // Placeholder art (192 px, shown at 80 px for sharp high-DPI screens).
+    // It marks the centre of the fuzzed cell, not a precise position.
+    L.marker(c, {
+      interactive: false,
+      icon: L.icon({ iconUrl: "/img/marker.webp", iconSize: [80, 79], iconAnchor: [40, 40] }),
+    }).addTo(layers);
     const text = state.latest.region?.name ?? "About here";
     L.marker(c, {
       interactive: false,
       icon: L.divIcon({
         className: "",
         html: `<span class="here-label">${escapeHtml(text)}</span>`,
-        iconSize: [0, 0], iconAnchor: [-10, 10],
+        iconSize: [0, 0], iconAnchor: [-42, 10],
       }),
     }).addTo(layers);
   }
