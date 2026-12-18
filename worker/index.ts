@@ -1,12 +1,18 @@
 import { authorized, handlePing } from "./ingest";
 import { handleRoute, handleState } from "./public";
 import { recomputeChunk } from "./recompute";
+import { handleTestRun } from "./testrun";
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   DELAY_SECONDS: string;
   INGEST_TOKEN?: string;
+  /** "on" enables /admin/test-run; set for dev only. */
+  TEST_RUNS?: string;
+  /** Commit deployed, passed by deploy-dev; unset locally. */
+  GIT_SHA?: string;
+  CF_VERSION_METADATA?: { id: string; tag: string; timestamp: string };
 }
 
 export default {
@@ -25,6 +31,9 @@ export default {
       } catch (e) {
         return Response.json({ error: String(e instanceof Error ? e.message : e) }, { status: 409 });
       }
+    }
+    if (url.pathname === "/admin/test-run" && (request.method === "POST" || request.method === "GET")) {
+      return handleTestRun(request, env);
     }
     return env.ASSETS.fetch(request);
   },
