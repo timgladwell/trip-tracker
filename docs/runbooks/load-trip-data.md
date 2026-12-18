@@ -29,11 +29,11 @@ header comment of `worker/route.ts`; a worked example is
    - A `Regions` folder holds one point per region, named exactly as its
      `name` in `regions.json`. Each leg is a directions folder named
      `Directions from <A> to <B>`.
-   - `route.json`: `[{ "seq": 1, "region": "akron" }, { "seq": 2, "region": "pickering", "leg": "Directions from Akron to Pickering" }, ...]`.
+   - `route.json`: `[{ "seq": 1, "region": "home" }, { "seq": 2, "region": "base-a", "leg": "Directions from Home to Base A" }, ...]`.
      `seq` is explicit, 1..n with no gaps or repeats, so order never depends on
      array position. Every entry after the first names the folder that leads
      to it. A region id may repeat (a base visited twice).
-   - `regions.json`: `[{ "id": "pickering", "name": "Pickering", "kind": "stop" | "place", "sizeKm"?: 20 }]`.
+   - `regions.json`: `[{ "id": "base-a", "name": "Base A", "kind": "stop" | "place", "sizeKm"?: 20 }]`.
      No coordinates. Ids are lowercase town names joined with hyphens; names
      are what the public page shows: a town or city, never an address.
 2. **Convert.** `node scripts/convert-trip-data.mjs <trip-data-dir>`. Writes
