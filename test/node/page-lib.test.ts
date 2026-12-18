@@ -69,3 +69,43 @@ describe("statusSentence", () => {
     expect(lib.statusSentence(s, now)).toBe("Off the planned route");
   });
 });
+
+describe("dedupeLine", () => {
+  const out: [number, number][] = [[40, -80], [40, -79.9], [40, -79.8], [40, -79.7]];
+  it("keeps a line with no overlap as one run", () => {
+    expect(lib.dedupeLine(out)).toEqual([out]);
+  });
+  it("draws an out-and-back stretch once", () => {
+    // out along 40N, back along the same road (offset ~50 m), then on north
+    const back: [number, number][] = [[40.0004, -79.7], [40.0004, -79.8], [40.0004, -79.9], [40.0004, -80], [40.3, -80]];
+    const runs = lib.dedupeLine([...out, ...back]);
+    const segs = runs.reduce((n: number, r: unknown[]) => n + r.length - 1, 0);
+    // 3 out + the turn-around + 1 northbound; the 3 return segments are dropped
+    expect(segs).toBeLessThanOrEqual(5);
+    expect(runs.length).toBeGreaterThanOrEqual(2);
+  });
+  it("copes with short and empty lines", () => {
+    expect(lib.dedupeLine([])).toEqual([]);
+    expect(lib.dedupeLine([[1, 2]])).toEqual([[[1, 2]]]);
+  });
+});
+
+describe("collapseStops", () => {
+  const stops = [{ name: "Base" }, { name: "Base" }, { name: "Town" }, { name: "Base" }];
+  it("merges consecutive duplicates, ticked if either is reached", () => {
+    const r = lib.collapseStops(stops, (_s: unknown) => false);
+    expect(r.map((x: { name: string }) => x.name)).toEqual(["Base", "Town", "Base"]);
+    let n = 0;
+    const r2 = lib.collapseStops(stops, () => n++ === 1);
+    expect(r2.map((x: { reached: boolean }) => x.reached)).toEqual([true, false, false]);
+  });
+});
+
+describe("map height", () => {
+  it("tracks aspect within 45-70% of the viewport", () => {
+    expect(lib.mapHeightPx(Infinity, 400, 1000)).toBe(700);
+    expect(lib.mapHeightPx(4, 400, 1000)).toBe(450);
+    expect(lib.mapHeightPx(0.6, 400, 1000)).toBe(667);
+    expect(lib.boundsAspect([40, -80], [41, -79])).toBeCloseTo(Math.cos((40.5 * Math.PI) / 180), 3);
+  });
+});
