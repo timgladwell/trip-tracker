@@ -1,4 +1,5 @@
-import { handlePing } from "./ingest";
+import { authorized, handlePing } from "./ingest";
+import { recomputeChunk } from "./recompute";
 
 export interface Env {
   DB: D1Database;
@@ -14,6 +15,14 @@ export default {
       return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
     }
     if (request.method === "POST" && url.pathname === "/ping") return handlePing(request, env);
+    if (request.method === "POST" && url.pathname === "/admin/recompute") {
+      if (!authorized(request, env)) return Response.json({ error: "unauthorized" }, { status: 401 });
+      try {
+        return Response.json(await recomputeChunk(env.DB));
+      } catch (e) {
+        return Response.json({ error: String(e instanceof Error ? e.message : e) }, { status: 409 });
+      }
+    }
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;

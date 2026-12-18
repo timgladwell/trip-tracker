@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { prepareRoute, routeLength } from "../worker/geo";
+import { pointAt, prepareRoute, routeLength } from "../worker/geo";
 import {
   alignToPublicGrid,
   buildRouteStatements,
@@ -10,7 +10,7 @@ import {
   validateTripData,
   type TripData,
 } from "../worker/route";
-import { recompute } from "../worker/recompute";
+import { recomputeChunk } from "../worker/recompute";
 
 const raw = import.meta.glob("./fixtures/sample-trip/**/*", {
   eager: true,
@@ -34,7 +34,7 @@ async function apply(td: TripData, version: number) {
 
 beforeEach(async () => {
   clearRouteCache();
-  for (const t of ["points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
+  for (const t of ["state", "points", "fine_points", "route_legs", "stops", "regions", "route_versions"]) {
     await env.DB.exec(`DELETE FROM ${t}`);
   }
 });
@@ -148,39 +148,44 @@ describe("buildRouteStatements + loadActiveRoute", () => {
   });
 });
 
-describe("recompute", () => {
-  it("writes all rows with injected derive, idempotently", async () => {
+describe("recomputeChunk", () => {
+  it("processes in fix_ts order across chunks and is idempotent", async () => {
     await apply(fixture(), 1);
-    const n = 250;
+    const loaded = (await loadActiveRoute(env.DB))!;
+    const n = 25;
     const ins: D1PreparedStatement[] = [];
     for (let i = 1; i <= n; i++) {
-      // insert out of order to verify fix_ts ordering
+      // ids run opposite to time, to verify fix_ts ordering
       const ts = 2000 - i;
-      ins.push(env.DB.prepare("INSERT INTO fine_points (id, fix_ts, fine_lat, fine_lon, motion) VALUES (?, ?, 41, -81, 'driving')").bind(i, ts));
-      ins.push(env.DB.prepare("INSERT INTO points (id, fix_ts, cell_lat, cell_lon) VALUES (?, ?, 41.05, -81.055)").bind(i, ts));
+      const q = pointAt(loaded.route, 40_000 + 2000 * (n - i + 1));
+      ins.push(env.DB.prepare("INSERT INTO fine_points (id, fix_ts, fine_lat, fine_lon, motion) VALUES (?, ?, ?, ?, 'driving')").bind(i, ts, q.lat, q.lon));
+      ins.push(env.DB.prepare("INSERT INTO points (id, fix_ts, cell_lat, cell_lon, driven_m) VALUES (?, ?, 41.05, -81.055, 7)").bind(i, ts));
     }
     await env.DB.batch(ins);
-
-    const seen: (number | null)[] = [];
-    const derive = (_c: unknown, p: { fixTs: number; id: number }, prev: { drivenM: number | null } | null) => {
-      seen.push(prev ? prev.drivenM : null);
-      return { routeM: p.fixTs, remainM: 5000 - p.fixTs, drivenM: p.fixTs * 2, region: p.id % 2 ? "home" : null };
-    };
     const snapshot = async () =>
-      (await env.DB.prepare("SELECT * FROM points ORDER BY id").all()).results;
+      (await env.DB.prepare("SELECT * FROM points ORDER BY fix_ts").all()).results as Record<string, number | null>[];
 
-    expect(await recompute(env.DB, derive)).toBe(n);
-    const a = await snapshot();
-    expect(a).toHaveLength(n);
-    for (const r of a as Record<string, unknown>[]) {
-      expect(r.route_version).toBe(1);
-      expect(r.route_m).toBe(r.fix_ts);
-      expect(r.driven_m).toBe((r.fix_ts as number) * 2);
+    let processed = 0;
+    for (;;) {
+      const r = await recomputeChunk(env.DB, { limit: 10 });
+      processed += r.processed;
+      if (r.done) break;
     }
-    expect(seen[0]).toBeNull();
-    expect(seen[1]).toBe((2000 - n) * 2); // ordered by fix_ts ascending
+    expect(processed).toBe(n);
+    const a = await snapshot();
+    for (const r of a) {
+      expect(r.route_version).toBe(1);
+      expect(r.driven_m).toBe(7); // never touched
+    }
+    for (let i = 1; i < a.length; i++) {
+      expect(a[i].route_m!).toBeGreaterThan(a[i - 1].route_m!);
+    }
 
-    await recompute(env.DB, derive);
+    for (;;) if ((await recomputeChunk(env.DB, { limit: 10 })).done) break;
     expect(await snapshot()).toEqual(a);
+  });
+
+  it("throws with no active route", async () => {
+    await expect(recomputeChunk(env.DB)).rejects.toThrow(/no active route/);
   });
 });

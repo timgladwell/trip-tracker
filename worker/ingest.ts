@@ -15,7 +15,10 @@
 // private and public grids immediately and never stored or logged.
 
 import { haversineM, snapPrivate, snapPublic, type LatLon } from "./geo";
+import { step, initialState, type DeriveState } from "./derive";
 import type { Env } from "./index";
+import { UPSERT_STATE } from "./recompute";
+import { loadActiveRoute } from "./route";
 
 const MAX_ACCURACY_M = 500;
 const COUNT_STEP_M = 2000;
@@ -25,7 +28,7 @@ type Fix = { ts: number; fine: LatLon; cell: LatLon; motion: string | null; stat
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function safeEqual(a: string, b: string): boolean {
+export function safeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder();
   const x = enc.encode(a);
   const y = enc.encode(b);
@@ -62,11 +65,13 @@ function toFix(f: any): Fix | null {
   return { ts, fine: snapPrivate(raw), cell: snapPublic(raw), motion, stationary };
 }
 
-export async function handlePing(request: Request, env: Env): Promise<Response> {
+export function authorized(request: Request, env: Env): boolean {
   const auth = request.headers.get("authorization") ?? "";
-  if (!env.INGEST_TOKEN || !safeEqual(auth, `Bearer ${env.INGEST_TOKEN}`)) {
-    return json({ error: "unauthorized" }, 401);
-  }
+  return !!env.INGEST_TOKEN && safeEqual(auth, `Bearer ${env.INGEST_TOKEN}`);
+}
+
+export async function handlePing(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
 
   let body: any;
   try {
@@ -90,7 +95,7 @@ export async function handlePing(request: Request, env: Env): Promise<Response> 
     const [existing, maxRow, stateRows] = await db.batch([
       db.prepare("SELECT fix_ts FROM fine_points WHERE fix_ts BETWEEN ? AND ?").bind(lo, hi),
       db.prepare("SELECT MAX(fix_ts) AS m FROM fine_points"),
-      db.prepare("SELECT key, value FROM state WHERE key IN ('odometer_m','last_counted')"),
+      db.prepare("SELECT key, value FROM state WHERE key IN ('odometer_m','last_counted','derive','recompute_needed')"),
     ]);
     const seen = new Set((existing.results as { fix_ts: number }[]).map((r) => r.fix_ts));
     let newest = (maxRow.results[0] as { m: number | null }).m ?? -Infinity;
@@ -98,11 +103,29 @@ export async function handlePing(request: Request, env: Env): Promise<Response> 
     let odometer: number = st.has("odometer_m") ? Number(JSON.parse(st.get("odometer_m")!)) : 0;
     let last: LatLon | null = st.has("last_counted") ? JSON.parse(st.get("last_counted")!) : null;
 
+    // Derived route fields: step from the stored state only if it was computed against the
+    // active route version and no recompute is pending; otherwise flag a recompute.
+    const route = await loadActiveRoute(db);
+    let needRecompute = st.get("recompute_needed") === "true";
+    let derive: { version: number; state: DeriveState } | null = null;
+    if (route && !needRecompute) {
+      if (st.has("derive")) {
+        const saved = JSON.parse(st.get("derive")!) as { version: number; state: DeriveState };
+        if (saved.version === route.version) derive = saved;
+        else needRecompute = true;
+      } else if (newest === -Infinity) {
+        derive = { version: route.version, state: initialState() };
+      } else {
+        needRecompute = true;
+      }
+    }
+
     const stmts: D1PreparedStatement[] = [];
     for (const fix of fixes) {
       if (seen.has(fix.ts)) continue;
       seen.add(fix.ts);
       const late = fix.ts < newest;
+      if (late) needRecompute = true;
       if (!late && !fix.stationary) {
         if (last === null) {
           last = fix.fine;
@@ -126,13 +149,33 @@ export async function handlePing(request: Request, env: Env): Promise<Response> 
           )
           .bind(fix.cell.lat, fix.cell.lon, odometer, fix.ts),
       );
+      if (!late && derive && route) {
+        const res = step(route, derive.state, {
+          fixTs: fix.ts,
+          fineLat: fix.fine.lat,
+          fineLon: fix.fine.lon,
+          cellLat: fix.cell.lat,
+          cellLon: fix.cell.lon,
+        });
+        derive = { version: derive.version, state: res.state };
+        stmts.push(
+          db
+            .prepare(
+              "UPDATE points SET route_version = ?, region = ?, route_m = ?, remain_m = ? " +
+                "WHERE id = (SELECT id FROM fine_points WHERE fix_ts = ?)",
+            )
+            .bind(route.version, res.out.region, res.out.routeM, res.out.remainM, fix.ts),
+        );
+      }
     }
     if (stmts.length > 0) {
-      const upsert = "INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+      const upsert = UPSERT_STATE;
       stmts.push(
         db.prepare(upsert).bind("odometer_m", JSON.stringify(odometer)),
         db.prepare(upsert).bind("last_counted", JSON.stringify(last)),
       );
+      if (derive) stmts.push(db.prepare(upsert).bind("derive", JSON.stringify(derive)));
+      if (needRecompute) stmts.push(db.prepare(upsert).bind("recompute_needed", "true"));
       await db.batch(stmts);
     }
   }
