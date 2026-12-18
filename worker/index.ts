@@ -1,3 +1,5 @@
+import { handlePing } from "./ingest";
+
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -11,6 +13,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/healthz") {
       return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
     }
+    if (request.method === "POST" && url.pathname === "/ping") return handlePing(request, env);
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
