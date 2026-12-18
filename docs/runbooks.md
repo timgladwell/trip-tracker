@@ -10,6 +10,7 @@ Running the system day to day, and responding when something happens.
 
 | Runbook | For |
 | --- | --- |
+| [Run a simulated drive](runbooks/run-a-simulated-drive.md) | Proving dev end to end with a simulated phone driving a route leg in real time |
 
 ## Maintenance
 
