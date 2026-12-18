@@ -7,12 +7,12 @@ import { handleRoute, handleState } from "../worker/public";
 import { rebuildSummaries } from "../worker/recompute";
 import type { Env } from "../worker/index";
 
-const raw = import.meta.glob("./fixtures/sample-trip/**/*", {
+const raw = import.meta.glob("./fixtures/sample-trip/processed/**/*", {
   eager: true,
   query: "?raw",
   import: "default",
 }) as Record<string, string>;
-const readJson = (p: string) => JSON.parse(raw[`./fixtures/sample-trip/${p}`]);
+const readJson = (p: string) => JSON.parse(raw[`./fixtures/sample-trip/processed/${p}`]);
 function fixture(): TripData {
   const legs: Record<string, unknown> = {};
   for (const k of Object.keys(raw)) {

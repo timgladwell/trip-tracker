@@ -91,3 +91,4 @@ needed for is inlined, so the common case needs no read.
 | [`docs/adr/README.md`](docs/adr/README.md) | Writing or revising an ADR | The changelog goes directly after the header, newest row last |
 | [`docs/runbooks.md`](docs/runbooks.md) | Before a change a runbook covers | Runbooks are listed by kind: operational, maintenance, provisioning |
 | [`docs/runbooks/change-a-template-derived-file.md`](docs/runbooks/change-a-template-derived-file.md) | Changing a file this repo copied from the template | The PR body gets a `## Template change` section: the gap, the change, and whether it might suit every repo |
+| [`docs/runbooks/load-trip-data.md`](docs/runbooks/load-trip-data.md) | Converting, validating or loading the trip-data repo's route | Stages: convert, validate, build SQL, apply; only a gate approves applying to dev or prod |

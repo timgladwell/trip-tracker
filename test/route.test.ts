@@ -12,12 +12,12 @@ import {
 } from "../worker/route";
 import { recomputeChunk } from "../worker/recompute";
 
-const raw = import.meta.glob("./fixtures/sample-trip/**/*", {
+const raw = import.meta.glob("./fixtures/sample-trip/processed/**/*", {
   eager: true,
   query: "?raw",
   import: "default",
 }) as Record<string, string>;
-const readJson = (p: string) => JSON.parse(raw[`./fixtures/sample-trip/${p}`]);
+const readJson = (p: string) => JSON.parse(raw[`./fixtures/sample-trip/processed/${p}`]);
 function fixture(): TripData {
   const legs: Record<string, unknown> = {};
   for (const k of Object.keys(raw)) {
@@ -51,9 +51,20 @@ describe("validateTripData", () => {
   };
 
   it("rejects a stop with no region", () =>
-    bad((t) => { t.route.stops[1] = "nope"; }, /stop nope has no region/));
+    bad((t) => { t.route.stops[1].region = "nope"; }, /stop nope has no region/));
   it("rejects a stop region of kind place", () =>
-    bad((t) => { t.route.stops[1] = "stop-c"; }, /stop stop-c must have kind "stop"/));
+    bad((t) => { t.route.stops[1].region = "stop-c"; }, /stop stop-c must have kind "stop"/));
+  it("orders stops by seq, not array position", () => {
+    const t = fixture();
+    t.route.stops.reverse();
+    expect(validateTripData(t).route.stops).toEqual(["home", "base-a", "base-b", "base-a"]);
+  });
+  it("rejects a duplicate seq", () =>
+    bad((t) => { t.route.stops[2].seq = 2; }, /unique and contiguous 1\.\.4 \(expected 3, found 2\)/));
+  it("rejects a seq gap", () =>
+    bad((t) => { t.route.stops[3].seq = 5; }, /expected 4, found 5/));
+  it("rejects a seq starting at 0", () =>
+    bad((t) => { t.route.stops.forEach((s) => s.seq--); }, /expected 1, found 0/));
   it("rejects a leg count mismatch", () =>
     bad((t) => { t.route.legs.pop(); }, /legs.length \(2\) must equal stops.length - 1 \(3\)/));
   it("rejects a missing leg file", () =>
