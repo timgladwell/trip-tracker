@@ -1,7 +1,7 @@
 # Load trip data
 
 Maintenance. For turning the private trip-data repo's authored route (a Google
-My Maps export plus two small JSON files) into a route version in D1. The
+My Maps KML export, nothing else) into a route version in D1. The
 format and the tooling belong to this repo; trip-data holds only data, and one
 actor (Claude, from this repo) runs the stages. Each stage writes files, so a
 stage can be rerun or resumed without redoing the earlier ones, and the exact
@@ -25,27 +25,40 @@ header comment of `worker/route.ts`; a worked example is
 ## Steps
 
 1. **Author** (Tim, in Google My Maps). Export the entire map as KML into
-   `kml/`, and edit `route.json` and `regions.json` by hand.
-   - A `Regions` folder holds one point per region, named exactly as its
-     `name` in `regions.json`. Each leg is a directions folder named
-     `Directions from <A> to <B>`.
-   - `route.json`: `[{ "seq": 1, "region": "home" }, { "seq": 2, "region": "base-a", "leg": "Directions from Home to Base A" }, ...]`.
-     `seq` is explicit, 1..n with no gaps or repeats, so order never depends on
-     array position. Every entry after the first names the folder that leads
-     to it. A region id may repeat (a base visited twice).
-   - `regions.json`: `[{ "id": "base-a", "name": "Base A", "kind": "stop" | "place", "sizeKm"?: 20 }]`.
-     No coordinates. Ids are lowercase town names joined with hyphens; names
-     are what the public page shows: a town or city, never an address.
-2. **Convert.** `node scripts/convert-trip-data.mjs <trip-data-dir>`. Writes
+   `kml/`. No JSON is written by hand. Layers:
+   - `Stops`: one point per stop, named as the public page shows it (a town or
+     city, never an address). Region id = lowercase name with hyphens; kind
+     `stop`.
+   - `Places`: label-only points (e.g. day-trip cities); kind `place`.
+   - One or more **directions layers** (any folder holding a LineString), the
+     trip in travel order, as destinations. A layer may hold several
+     destinations, as one LineString for the layer or one per segment; both
+     are handled (a single line is split at the vertex nearest each
+     destination, searching forward so a route passing a point twice splits in
+     order). Layers are read in the KML's document order and must join: the
+     last destination of one is the first of the next, or the converter stops.
+   - Stop order (`seq`) and one leg per segment between consecutive Stops
+     destinations come from the directions layers; a stop visited twice just
+     appears twice. A destination's name matches a Stops/Places point exactly
+     (trimmed), or as the point's name followed by `,` (My Maps names
+     endpoints like "Base A, ON").
+   - A destination in neither `Stops` nor `Places` is a **waypoint**: it
+     splits nothing and gets no region. Stage 2 and 3 list them, so a typo in a
+     stop name shows up there.
+   - Box size: every region is `--box-km` across (default 20); a point whose
+     description contains `box: <km>` overrides it.
+   - Legs don't record which day they are driven, so an overnight stop can't be
+     told from a midday one. Accepted.
+2. **Convert.** `node scripts/convert-trip-data.mjs <trip-data-dir>`. Reads only `kml/*.kml`. Writes
    `processed/route.json`, `processed/regions.json` and
    `processed/legs/NN-<from>-<to>.geojson`. Legs are simplified with
    Douglas-Peucker (`--tolerance-m`, default 100 m; the default turns a
    12,000-point, 550 km leg into a few hundred points). Region boxes are
-   centred on the KML point, `sizeKm` across (default 20 km for a stop, 30 km
-   for a place) and expanded outward to the public grid. Output is
+   centred on the KML point, `--box-km` across (default 20, or the point's
+   `box:` override) and expanded outward to the public grid. Output is
    deterministic, so a rerun with no input change produces no diff.
-3. **Validate.** `node scripts/validate-trip-data.mjs <trip-data-dir>`. Runs
-   the Worker's own validation on `processed/` and checks every generated SQL
+3. **Validate.** `node scripts/validate-trip-data.mjs <trip-data-dir>`. Lists
+   the KML's waypoints. Runs the Worker's own validation on `processed/` and checks every generated SQL
    statement is under D1's 100,000-byte limit, printing each leg's point count
    and statement size. If a leg is too large, rerun stage 2 with a larger
    `--tolerance-m`.
