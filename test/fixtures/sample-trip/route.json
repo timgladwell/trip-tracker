@@ -1,0 +1,4 @@
+{
+  "stops": ["home", "base-a", "base-b", "base-a"],
+  "legs": ["01-home-base-a.geojson", "02-base-a-base-b.geojson", "03-base-b-base-a.geojson"]
+}
