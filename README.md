@@ -11,8 +11,10 @@ Routing information, location identification, and region bounds are kept separat
 # development process
 
 <img width="678" height="680" alt="image" src="https://github.com/user-attachments/assets/861afa92-5f2f-473f-b1e9-a11043f413da" />
+
 <br>
 <br>
+
 To start developing: read [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md). Local work needs no Cloudflare access: `npx -y npm@11 install && npx -y npm@11 test`.
 
 # licence
