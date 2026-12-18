@@ -40,6 +40,15 @@ function escapeHtml(s) {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
+// A stop occurrence counts as reached once progress is past it, so a stop
+// visited twice on the loop is only ticked the second time when we get there.
+// Without a progress figure, fall back to "this region has been visited".
+function reached(stop, visited) {
+  const cur = cursorM(state);
+  if (cur == null || !hasStarted(state)) return visited.has(stop.id);
+  return stop.routeM <= cur + 1;
+}
+
 function renderMap() {
   layers.clearLayers();
   const visited = new Set((state?.visited ?? []).map((v) => v.id));
@@ -68,7 +77,7 @@ function renderMap() {
     for (const s of route.stops ?? []) {
       const p = splitLine(route.line, s.routeM, route.totalM).point;
       if (!p) continue;
-      const done = visited.has(s.id);
+      const done = reached(s, visited);
       L.circleMarker(p, {
         radius: 7, weight: 2, color: "#1f2937",
         fillColor: "#1f2937", fillOpacity: done ? 1 : 0,
@@ -109,7 +118,7 @@ function renderPanel() {
   for (const s of route?.stops ?? []) {
     const li = document.createElement("li");
     li.textContent = s.name;
-    if (visited.has(s.id)) li.className = "visited";
+    if (reached(s, visited)) li.className = "visited";
     list.append(li);
   }
 }
