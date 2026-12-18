@@ -197,3 +197,18 @@ describe("heading and sleigh pose", () => {
     expect(lib.MARKER.east.anchor[0] + lib.MARKER.west.anchor[0]).toBeCloseTo(lib.MARKER.size[0], 0);
   });
 });
+
+describe("formatBuild", () => {
+  const sha = "0123456789abcdef".repeat(4);
+  it("shortens the sha and formats the deploy time", () => {
+    const b = lib.formatBuild({ sha, deployedAt: "2026-12-18T15:30:00Z" }, "en-US");
+    expect(b.sha).toBe(sha);
+    expect(b.short).toBe("0123456");
+    expect(b.deployed).toMatch(/2026/);
+  });
+  it("tolerates missing, null and malformed fields", () => {
+    for (const x of [undefined, null, {}, { sha: null, deployedAt: null }, { sha: "<b>", deployedAt: "nope" }]) {
+      expect(lib.formatBuild(x, "en-US")).toEqual({ sha: null, short: null, deployed: null });
+    }
+  });
+});

@@ -11,6 +11,10 @@
 // (/route also by version, so a new route version is never served stale). Per Cloudflare
 // docs, the Cache API only works on custom domains, not `*.workers.dev`, so dev is
 // uncached and prod is cached; to verify at Gate 1 (docs wording is indirect).
+//
+// `build` (footer, #78) rides on /state rather than a new route: no extra request, and no
+// new path for #52's allow-list. The cost is that a cached /state can show the previous
+// build for up to MAX_AGE after a deploy, which is harmless for a footer.
 
 import { routeLength, simplify } from "./geo";
 import type { Env } from "./index";
@@ -111,7 +115,14 @@ export async function handleState(
     between = { behind, ahead };
   }
 
+  const meta = env.CF_VERSION_METADATA;
   const body = {
+    // Public: the repo is public, so the commit is too. Null fields are unset locally.
+    build: {
+      sha: env.GIT_SHA || null,
+      versionId: meta?.id || null,
+      deployedAt: meta?.timestamp || null,
+    },
     generatedAt: iso(Math.floor(nowMs / 1000)),
     delaySeconds: delay,
     latest: last

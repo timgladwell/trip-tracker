@@ -262,3 +262,18 @@ export function currentLeg(stops, cursorM, started) {
   for (let i = 0; i < last; i++) if (stops[i].routeM <= cursorM + 1) from = i;
   return leg(from, "during", cursorM);
 }
+
+/**
+ * Footer facts from /state's `build` ({ sha, versionId, deployedAt }, any of
+ * them null or missing, as locally). Returns { sha, short, deployed }: `short`
+ * is the 7-character commit, `deployed` a local date and time, each null when
+ * unknown or unusable. With no sha the page says "local build".
+ */
+export function formatBuild(build, locale) {
+  const sha = typeof build?.sha === "string" && /^[0-9a-f]{7,64}$/i.test(build.sha) ? build.sha : null;
+  const t = build?.deployedAt ? new Date(build.deployedAt) : null;
+  const deployed = t && !Number.isNaN(t.getTime())
+    ? t.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })
+    : null;
+  return { sha, short: sha ? sha.slice(0, 7) : null, deployed };
+}

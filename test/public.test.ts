@@ -222,3 +222,22 @@ describe("caching", () => {
     expect(r.headers.get("cache-control")).toBe("public, max-age=300");
   });
 });
+
+describe("GET /state build (#78)", () => {
+  const SHA = "a".repeat(40);
+  const stateWith = async (e: Partial<Env>) =>
+    (await (await handleState(req("/state"), { ...testEnv, ...e } as Env, null, NOW_MS)).json()) as any;
+
+  it("exposes the commit, version id and deploy time", async () => {
+    const b = await stateWith({
+      GIT_SHA: SHA,
+      CF_VERSION_METADATA: { id: "v-1", tag: "", timestamp: "2026-12-18T10:00:00.000Z" },
+    });
+    expect(b.build).toEqual({ sha: SHA, versionId: "v-1", deployedAt: "2026-12-18T10:00:00.000Z" });
+  });
+
+  it("has null fields when unset, as locally", async () => {
+    const b = await stateWith({ GIT_SHA: undefined, CF_VERSION_METADATA: undefined });
+    expect(b.build).toEqual({ sha: null, versionId: null, deployedAt: null });
+  });
+});
