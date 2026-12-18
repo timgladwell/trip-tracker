@@ -155,3 +155,43 @@ export function nearestOccurrence(stopPositionsM: number[], cursorM: number): nu
   }
   return best;
 }
+
+/**
+ * Douglas-Peucker simplification with a tolerance in metres. Endpoints are always kept.
+ * Works in a local equirectangular projection around the first point, which is accurate
+ * enough for tolerances of ~100 m over a road trip. Iterative to avoid deep recursion.
+ */
+export function simplify(coords: LatLon[], toleranceM: number): LatLon[] {
+  const n = coords.length;
+  if (n <= 2) return coords.slice();
+  const kLat = R * RAD;
+  const kLon = R * RAD * Math.cos(coords[0].lat * RAD);
+  const xs = coords.map((c) => (c.lon - coords[0].lon) * kLon);
+  const ys = coords.map((c) => (c.lat - coords[0].lat) * kLat);
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[n - 1] = 1;
+  const stack: [number, number][] = [[0, n - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    const dx = xs[b] - xs[a];
+    const dy = ys[b] - ys[a];
+    const len2 = dx * dx + dy * dy;
+    let maxD = -1;
+    let idx = -1;
+    for (let i = a + 1; i < b; i++) {
+      let t = len2 > 0 ? ((xs[i] - xs[a]) * dx + (ys[i] - ys[a]) * dy) / len2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(xs[a] + t * dx - xs[i], ys[a] + t * dy - ys[i]);
+      if (d > maxD) {
+        maxD = d;
+        idx = i;
+      }
+    }
+    if (maxD > toleranceM) {
+      keep[idx] = 1;
+      stack.push([a, idx], [idx, b]);
+    }
+  }
+  return coords.filter((_, i) => keep[i] === 1);
+}

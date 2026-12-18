@@ -9,6 +9,7 @@ import {
   snapForward,
   snapPrivate,
   snapPublic,
+  simplify,
   snapToGrid,
   type LatLon,
   type Region,
@@ -192,5 +193,29 @@ describe('nearestOccurrence', () => {
     expect(nearestOccurrence([1000, 9000], 6000)).toBe(9000);
     expect(nearestOccurrence([5000], 0)).toBe(5000);
     expect(nearestOccurrence([], 0)).toBeNull();
+  });
+});
+
+describe('simplify', () => {
+  it('drops near-collinear points, keeps endpoints and real bends', () => {
+    // ~0.0001 deg lon is ~8 m at 40N: well inside 100 m.
+    const line: LatLon[] = [
+      { lat: 40, lon: -81 },
+      { lat: 40.1, lon: -81.0001 },
+      { lat: 40.2, lon: -81 },
+      { lat: 40.3, lon: -80.8 }, // ~17 km bend
+      { lat: 40.4, lon: -81 },
+    ];
+    const out = simplify(line, 100);
+    expect(out[0]).toEqual(line[0]);
+    expect(out[out.length - 1]).toEqual(line[4]);
+    expect(out).toContainEqual(line[3]);
+    expect(out).not.toContainEqual(line[1]);
+    expect(out.length).toBeLessThan(line.length);
+  });
+  it('returns short inputs unchanged', () => {
+    const two: LatLon[] = [{ lat: 1, lon: 1 }, { lat: 2, lon: 2 }];
+    expect(simplify(two, 100)).toEqual(two);
+    expect(simplify([], 100)).toEqual([]);
   });
 });
