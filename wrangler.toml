@@ -26,7 +26,7 @@ vars = { DELAY_SECONDS = "3600" }
 [[env.dev.d1_databases]]
 binding = "DB"
 database_name = "trip-dev"
-database_id = "TRIP_DEV_DATABASE_ID"
+database_id = "68f5c5d1-6f46-4efc-bd81-fb1e11d88feb"
 migrations_dir = "migrations"
 
 [env.prod]
