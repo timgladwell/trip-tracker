@@ -80,7 +80,7 @@ function renderMap() {
     const c = state.latest.cell;
     L.circle(c, { radius: FUZZ_RADIUS_M, color: "#c0392b", weight: 2, fillOpacity: 0.2 }).addTo(layers);
     L.circleMarker(c, { radius: 5, color: "#c0392b", fillColor: "#c0392b", fillOpacity: 1 }).addTo(layers);
-    const text = state.latest.region?.name ?? "Here (about)";
+    const text = state.latest.region?.name ?? "About here";
     L.marker(c, {
       interactive: false,
       icon: L.divIcon({
