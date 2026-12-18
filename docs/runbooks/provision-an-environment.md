@@ -8,8 +8,7 @@ secrets, route data) then comes from GitHub Actions.
 The split is deliberate ([ADR 0001](../adr/0001-trip-tracker.md#repositories-environments-and-operations)):
 creating a Worker or a D1 database needs an Admin-level token, and a mistake
 with one could reach the zerpzorp.com setup the homelab depends on. So CI's
-token can change this Worker and D1 data, and can't create or delete
-anything.
+token can change this Worker and D1, and nothing else.
 
 Below, `<env>` is `dev` or `prod`, the Worker is `trip-tracker-<env>` and the
 database is `trip-<env>` (the names `wrangler.toml` uses).
@@ -32,11 +31,26 @@ database is `trip-<env>` (the names `wrangler.toml` uses).
    on.
 3. **API token.** Manage Account → Account API Tokens → Create Token (it must
    be account-owned for Wrangler to honour resource-scoped permissions):
-   - Workers **Editor**, scope **Specified Workers**, `trip-tracker-<env>` only;
-   - D1 **Editor**, account-wide: Cloudflare can't scope D1 to one database.
-     Editor can read and write every D1 database on the account but can't
-     create or delete one;
-   - no zone permissions; an expiry after the trip.
+   - Policy 1, scope **Specified Workers** → `trip-tracker-<env>`: only
+     **Individual Workers Editor**. Other permissions in a Worker-scoped
+     policy grant nothing on other products: D1 Write there gave no D1 access
+     (measured 2026-12-18, #13).
+   - Policy 2, scope **Entire account**: **D1 Write** ("write access to D1
+     configuration and SQL queries"). Cloudflare can't scope D1 to one
+     database, so this reaches every D1 database on the account, and may
+     include creating and deleting them (not verified).
+   - No zone permissions; an expiry after the trip.
+
+   Check it from Tim's machine before setting the secret (`read -s` keeps the
+   token out of shell history); both calls print `true`, and the second lists
+   `trip-<env>`:
+
+   ```sh
+   read -s "CF_TOKEN?token: "; echo; read "CF_ACCT?account id: "
+   curl -s -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCT/tokens/verify" | jq '.success, .errors'
+   curl -s -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCT/d1/database" | jq '.success, .errors, [.result[]?.name]'
+   unset CF_TOKEN CF_ACCT
+   ```
 
    This is under Manage Account → Account API Tokens. The tokens under My
    Profile are user tokens, which can only be scoped to the entire account.
@@ -86,4 +100,5 @@ database is `trip-<env>` (the names `wrangler.toml` uses).
 - `GET <url>/healthz` and `<url>/state` return 200; `<url>/route` shows the
   route from trip-data's newest `processed/route-v*.sql`.
 - The token can't do more than it should: its summary in the dashboard lists
-  the one Worker, D1 Editor, and nothing else.
+  Individual Workers Editor on the one Worker, account-wide D1 Write, and
+  nothing else.
