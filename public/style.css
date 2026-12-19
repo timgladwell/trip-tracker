@@ -28,3 +28,13 @@ h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .cow h3 { font-size: .9rem; margin: .8rem 0 .2rem; }
 .cow p { margin: .2rem 0; font-size: .9rem; }
 .cow .cow-note { font-size: .75rem; color: #666; margin-top: .8rem; }
+.cow .cow-intro { font-style: italic; margin-top: .6rem; }
+.cow progress { width: 100%; height: .7rem; accent-color: #2563eb; }
+.trebuchet { width: 100%; max-width: 26rem; height: auto; display: block; }
+.trebuchet .tb-ground { stroke: #bbb; stroke-width: 1; }
+.trebuchet .tb-arc { fill: none; stroke: #2563eb; stroke-width: 2; stroke-dasharray: 5 3; }
+.trebuchet .tb-dim { stroke: #666; stroke-width: 1; }
+.trebuchet .tb-label { font-size: 11px; fill: #1c1c1e; }
+.trebuchet .tb-end { fill: #c0392b; }
+.trebuchet .tb-home { fill: #1a7f37; }
+.trebuchet .tb-apex { fill: #2563eb; }

@@ -224,42 +224,49 @@ describe("spherical cow", () => {
     expect(lib.rocketHome(0)).toBeNull();
     expect(lib.rocketHome(NaN)).toBeNull();
   });
-  it("picks the next 6 pm local", () => {
-    const at = (h: number, m = 0) => new Date(2026, 11, 20, h, m).getTime();
-    expect(lib.nextLocalHour(at(10))).toBe(at(18));
-    expect(lib.nextLocalHour(at(18))).toBe(new Date(2026, 11, 21, 18).getTime());
-    expect(lib.nextLocalHour(at(23, 30))).toBe(new Date(2026, 11, 21, 18).getTime());
-  });
-  it("computes the speed to arrive", () => {
-    expect(lib.speedToArrive(360000, 0, 4 * 3600 * 1000)).toBeCloseTo(25, 6); // 360 km in 4 h = 90 km/h
-    expect(lib.speedToArrive(1000, 5, 5)).toBeNull();
-    expect(lib.speedToArrive(null, 0, 1000)).toBeNull();
-  });
-  it("formats speed and duration in the chosen unit", () => {
-    expect(lib.formatSpeed(25, "km")).toMatch(/^90 km\/h$/);
-    expect(lib.formatSpeed(26.8224, "mi")).toMatch(/^60 mph$/);
+  it("formats duration", () => {
     expect(lib.formatDuration(143)).toBe("2 min 23 s");
     expect(lib.formatDuration(3900)).toBe("1 h 5 min");
   });
-  it("builds the panel lines", () => {
-    const now = new Date(2026, 11, 20, 14).getTime();
-    // Hand-worked: 40 km straight line x 1.25 = 50 km by road, 4 h to 6 pm = 12.5 km/h (shown as 13).
-    const km = lib.cowLines({ rangeM: 40000, now, unit: "km" });
-    expect(km.rocketLines).toHaveLength(3);
-    expect(km.dinnerLine).toContain("13 km/h");
-    expect(km.dinnerLine).toContain("about 50 km straight back by road (estimated)");
-    expect(km.dinnerLine).toContain("today");
-    // 128.7475 km straight x 1.25 = 100 mi by road, 4 h = 25 mph.
-    const mi = lib.cowLines({ rangeM: 128747.52, now, unit: "mi" });
-    expect(mi.dinnerLine).toContain("25 mph");
-    expect(mi.dinnerLine).toContain("about 100 mi");
+  it("counts bananas at 7 inches", () => {
+    expect(lib.bananasTravelled(0)).toBe(0);
+    expect(lib.bananasTravelled(1778)).toBe(10000); // 1.778 km / 0.1778 m
+    expect(lib.bananasTravelled(null)).toBeNull();
+    expect(lib.bananasTravelled(-1)).toBeNull();
   });
-  it("shows no dinner line before the trip starts (no current cell)", () => {
-    const now = new Date(2026, 11, 20, 14).getTime();
-    const none = lib.cowLines({ rangeM: null, now, unit: "mi" });
-    expect(none.rocketLines).toEqual([]);
-    expect(none.dinnerLine).toBeNull();
-    expect(lib.cowLines({ rangeM: 0, now, unit: "km" }).dinnerLine).toBeNull();
+  it("measures Frodo's walk, including past 100%", () => {
+    const half = lib.frodoProgress(1431500);
+    expect(half.percent).toBeCloseTo(50, 6);
+    expect(half.fraction).toBeCloseTo(0.5, 6);
+    expect(half.over).toBe(0);
+    const over = lib.frodoProgress(2863000 * 1.25);
+    expect(over.percent).toBeCloseTo(125, 6);
+    expect(over.fraction).toBe(1);
+    expect(over.over).toBeCloseTo(25, 6);
+    expect(lib.frodoProgress(NaN)).toBeNull();
+  });
+  it("lays out the 45 degree parabola", () => {
+    const g = lib.parabolaPath(320, 130, { left: 10, right: 10, top: 20, bottom: 30 });
+    // Height limit: 4 * (130-20-30) = 320 > width 300, so the width limits: span 300.
+    expect(g.span).toBe(300);
+    expect(g.rise).toBe(75); // apex is a quarter of the range
+    expect(g.start).toEqual({ x: 10, y: 100 });
+    expect(g.end).toEqual({ x: 310, y: 100 });
+    expect(g.apex).toEqual({ x: 160, y: 25 });
+    expect(g.path).toBe("M10 100 Q160 -50 310 100");
+    expect(g.spanMarker.x1).toBe(10);
+    expect(g.spanMarker.x2).toBe(310);
+    expect(g.spanMarker.y).toBeGreaterThan(g.start.y);
+    expect(g.heightMarker).toMatchObject({ x: 160, y1: 100, y2: 25 });
+    // The Bezier's midpoint is the apex: (P0 + 2 C + P1) / 4.
+    expect((100 + 2 * -50 + 100) / 4).toBe(g.apex.y);
+  });
+  it("keeps 45 degrees when the box is short, and centres", () => {
+    const g = lib.parabolaPath(400, 60, { left: 10, right: 10, top: 10, bottom: 10 });
+    expect(g.span).toBe(160); // 4 * 40
+    expect(g.rise).toBe(40);
+    expect(g.start.x).toBe(120);
+    expect(lib.parabolaPath(20, 20, { left: 10, right: 10, top: 5, bottom: 5 })).toBeNull();
   });
 });
 
