@@ -146,3 +146,77 @@ describe("run-day window", () => {
     expect(day).toEqual({ datetime_geq: "2026-12-18T00:00:00.000Z", datetime_leq: "2026-12-18T23:59:59.999Z" });
   });
 });
+
+// Canned replies shaped per cloudflare@7.5.0 telemetry.d.ts (TelemetryQueryResponse.Events).
+import { buildLogsRequest, eventsOf, invocationsOf, logsUrl, renderLogs, routeOf, summarizeLogs } from "../../scripts/usage-logs-lib.mjs";
+
+const inv = (id: string, req: string, url: string, cpu: number, wall: number, status = 200) => ({
+  $metadata: { id, requestId: req, service: "trip-tracker-dev", statusCode: status },
+  dataset: "cloudflare-workers",
+  source: { request: { headers: { "cf-connecting-ip": "203.0.113.9" } } },
+  timestamp: 1,
+  $workers: { cpuTimeMs: cpu, wallTimeMs: wall, eventType: "fetch", outcome: "ok", scriptName: "trip-tracker-dev", requestId: req, event: { request: { url, headers: { secret: "x" }, cf: { colo: "X" } }, response: { status } } },
+});
+const logLine = (id: string, req: string, message: string) => ({
+  $metadata: { id, requestId: req, message },
+  dataset: "cloudflare-workers",
+  source: message,
+  timestamp: 1,
+});
+const events = [
+  inv("1", "r1", "https://x.workers.dev/ping?k=secret", 4, 9),
+  logLine("2", "r1", '{"event":"ping","fixes":3}'),
+  inv("3", "r2", "https://x.workers.dev/ping", 2, 5),
+  logLine("4", "r2", '{"event":"ping","fixes":1}'),
+  inv("5", "r3", "https://x.workers.dev/state", 1, 2),
+  logLine("6", "r3", '{"event":"state","cache":"hit"}'),
+  inv("7", "r4", "https://x.workers.dev/state", 1, 30, 500),
+  logLine("8", "r4", '{"event":"state","cache":"miss"}'),
+  inv("9", "r5", "https://x.workers.dev/wp-admin/x", 0, 1, 404),
+  inv("1", "r1", "https://x.workers.dev/ping", 99, 99), // duplicate id from overlapping pages
+  logLine("10", "orphan", '{"event":"ping","fixes":7}'), // no timing: dropped
+];
+
+describe("workers logs", () => {
+  it("builds the telemetry query request", () => {
+    const w = { from: "2026-12-18T22:00:00.000Z", to: "2026-12-18T22:01:00.000Z" };
+    const b = buildLogsRequest({ script: "s", window: w, offset: "abc" });
+    expect(b).toMatchObject({ view: "events", offset: "abc", timeframe: { from: 1797631200000, to: 1797631260000 } });
+    expect(b.parameters.filters).toEqual([{ key: "$metadata.service", operation: "eq", type: "string", value: "s" }]);
+    expect("offset" in buildLogsRequest({ script: "s", window: w })).toBe(false);
+    expect(logsUrl("a b")).toBe("https://api.cloudflare.com/client/v4/accounts/a%20b/workers/observability/telemetry/query");
+  });
+  it("reads events with or without the REST envelope, and throws on errors", () => {
+    expect(eventsOf({ result: { events: { events: [1] } } })).toEqual([1]);
+    expect(eventsOf({ events: { events: [] } })).toEqual([]);
+    expect(() => eventsOf({ success: false, errors: [{ message: "bad" }] })).toThrow(/bad/);
+    expect(() => eventsOf({ result: {} })).toThrow(/events/);
+  });
+  it("reduces paths to a closed list of routes", () => {
+    expect(routeOf("https://h/ping?x=1")).toBe("/ping");
+    expect(routeOf("https://h/route/")).toBe("/route");
+    expect(routeOf("https://h/wp-admin")).toBe("other");
+    expect(routeOf(undefined)).toBe("unknown");
+  });
+  it("joins console lines to their invocation and summarises", () => {
+    const i = invocationsOf(events);
+    expect(i).toHaveLength(5);
+    const s = summarizeLogs(i);
+    expect(s.routes["/ping"].cpuMs).toEqual({ n: 2, p50: 2, p95: 4, max: 4 });
+    expect(s.routes["/state"].wallMs.max).toBe(30);
+    expect(s.pingCpuByFixes["3"].max).toBe(4);
+    expect(s.pingCpuByFixes["1"].max).toBe(2);
+    expect(s.stateCache).toEqual({ hit: 1, miss: 1 });
+    expect(s.slowestByWall[0]).toEqual({ route: "/state", status: 500, cpuMs: 1, wallMs: 30 });
+    expect(s.slowestByWall).toHaveLength(5);
+  });
+  it("never carries IPs, headers or cf into the summary or its text", () => {
+    const s = summarizeLogs(invocationsOf(events));
+    const all = JSON.stringify(s) + renderLogs(s);
+    expect(all).not.toMatch(/203\.0\.113|secret|colo|workers\.dev|k=/);
+    expect(renderLogs(s)).toContain("/ping");
+  });
+  it("copes with events that lack the expected fields", () => {
+    expect(summarizeLogs(invocationsOf([{}, { $metadata: { requestId: "x" } }])).invocations).toBe(0);
+  });
+});
