@@ -120,7 +120,7 @@ describe("buildUsage and renderTable", () => {
     now: "2026-12-18T23:30:00.000Z",
   });
   it("computes percentages of the free plan limits", () => {
-    expect(u.workers.accountToday).toEqual({ requests: 1000, pctOfLimit: 1 });
+    expect(u.workers.accountRunDays).toEqual({ requests: 1000, pctOfLimit: 1 });
     expect(u.d1.account.pctRowsRead).toBe(10);
     expect(u.d1.account.pctRowsWritten).toBe(1);
     expect(u.limits).toEqual(LIMITS);
@@ -132,5 +132,17 @@ describe("buildUsage and renderTable", () => {
     expect(t).toContain("whole UTC day");
     expect(t).toContain("500,000 of 5,000,000 (10%)");
     expect(t).toContain("p99 9.00 ms");
+  });
+});
+
+describe("run-day window", () => {
+  it("counts the account's Worker requests over the run's UTC day, even when queried the next day", () => {
+    const qs = buildQueries({
+      accountId: "a", script: "s", databaseId: "d",
+      window: { from: "2026-12-18T22:07:24.982Z", to: "2026-12-18T22:54:25.163Z" },
+      now: "2026-12-19T00:03:03.000Z",
+    });
+    const day = qs.find((q: { name: string }) => q.name === "workersDay")!.variables.filter;
+    expect(day).toEqual({ datetime_geq: "2026-12-18T00:00:00.000Z", datetime_leq: "2026-12-18T23:59:59.999Z" });
   });
 });

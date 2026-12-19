@@ -47,7 +47,7 @@ export interface Usage {
   window: Window;
   script: string;
   databaseId: string;
-  workers: { run: WorkersSummary; accountToday: { requests: number; pctOfLimit: number } };
+  workers: { run: WorkersSummary; accountRunDays: { requests: number; pctOfLimit: number } };
   d1: {
     note: string;
     database: D1Summary;

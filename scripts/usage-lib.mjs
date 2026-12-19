@@ -85,11 +85,14 @@ const D1_QUERY = `query D1Usage($accountTag: string!, $filter: AccountD1Analytic
 
 // The four queries: each is { name, query, variables }.
 //   workersRun: the script over the window, by status.
-//   workersDay: every script on the account, 00:00 UTC of `now`'s day to `now`.
+//   workersDay: every script on the account over the run's UTC day(s), up to `now`
+//     at the latest, so it lines up with the D1 day totals below.
 //   d1Run: the database over the run's UTC day(s); whole-day totals.
 //   d1Day: every database over the same days.
 export function buildQueries({ accountId, script, databaseId, window, now }) {
-  const dayStart = `${utcDate(now)}T00:00:00.000Z`;
+  const dayStart = `${utcDate(window.from)}T00:00:00.000Z`;
+  const endOfDay = `${utcDate(window.to)}T23:59:59.999Z`;
+  const dayEnd = now < endOfDay ? now : endOfDay;
   const dates = { date_geq: utcDate(window.from), date_leq: utcDate(window.to) };
   return [
     {
@@ -100,7 +103,7 @@ export function buildQueries({ accountId, script, databaseId, window, now }) {
     {
       name: 'workersDay',
       query: WORKERS_QUERY,
-      variables: { accountTag: accountId, filter: { datetime_geq: dayStart, datetime_leq: now } },
+      variables: { accountTag: accountId, filter: { datetime_geq: dayStart, datetime_leq: dayEnd } },
     },
     {
       name: 'd1Run',
@@ -182,7 +185,7 @@ export function buildUsage({ responses, window, script, databaseId, now }) {
     databaseId,
     workers: {
       run,
-      accountToday: { requests: day.requests, pctOfLimit: pct(day.requests, LIMITS.requestsPerDay) },
+      accountRunDays: { requests: day.requests, pctOfLimit: pct(day.requests, LIMITS.requestsPerDay) },
     },
     d1: {
       note: 'whole UTC day(s) totals, not just the run window',
@@ -216,8 +219,8 @@ export function renderTable(u) {
   lines.push(
     `D1 ${u.databaseId} (${u.d1.note}; days ${d.days.join(', ') || 'none'})`,
     `  read queries ${fmt(d.readQueries)}, write queries ${fmt(d.writeQueries)}, rows read ${fmt(d.rowsRead)}, rows written ${fmt(d.rowsWritten)}`,
-    `Account so far today (UTC), of the free plan`,
-    `  Worker requests ${fmt(u.workers.accountToday.requests)} of ${fmt(lim.requestsPerDay)} (${u.workers.accountToday.pctOfLimit}%)`,
+    `Account on the run's UTC day(s) ${d.days.join(', ') || utcDate(u.window.to)}, of the free plan`,
+    `  Worker requests ${fmt(u.workers.accountRunDays.requests)} of ${fmt(lim.requestsPerDay)} (${u.workers.accountRunDays.pctOfLimit}%)`,
     `  D1 rows read ${fmt(u.d1.account.rowsRead)} of ${fmt(lim.rowsReadPerDay)} (${u.d1.account.pctRowsRead}%)`,
     `  D1 rows written ${fmt(u.d1.account.rowsWritten)} of ${fmt(lim.rowsWrittenPerDay)} (${u.d1.account.pctRowsWritten}%)`,
   );
