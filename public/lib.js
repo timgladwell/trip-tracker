@@ -73,9 +73,32 @@ export function hasStarted(state) {
   return !!(state && state.latest);
 }
 
-/** The headline sentence for the status panel. */
-export function statusSentence(state, now = Date.now()) {
-  if (!hasStarted(state)) return "The trip hasn't started yet";
+/** "Ready to leave Akron": the label and status before any fix (#105). */
+export function readyToLeave(name) {
+  return `Ready to leave ${name}`;
+}
+
+/**
+ * Where the reindeer waits before the first fix (#105): the route line's start
+ * (the first stop), facing along the opening of leg 1, with the first stop's
+ * name. Not a measured position, so the page draws no fuzz circle. Null
+ * without a route line. Name is null if the route has no stops.
+ */
+export function parkedPose(route) {
+  if (!route?.line?.length) return null;
+  return {
+    cell: route.line[0],
+    heading: routeBearing(route.line, 0, route.totalM),
+    name: route.stops?.[0]?.name ?? null,
+  };
+}
+
+/**
+ * The headline sentence for the status panel. `parkedName` (the first stop's
+ * name) turns the not-started sentence into "Ready to leave <name>".
+ */
+export function statusSentence(state, now = Date.now(), parkedName = null) {
+  if (!hasStarted(state)) return parkedName ? readyToLeave(parkedName) : "The trip hasn't started yet";
   const { latest, between } = state;
   if (latest.offRoute) return "Off the planned route";
   if (latest.region && latest.region.name) {
@@ -88,6 +111,26 @@ export function statusSentence(state, now = Date.now()) {
   if (behind) return `Somewhere on the road after ${behind}`;
   if (ahead) return `Somewhere on the road before ${ahead}`;
   return "Somewhere on the road";
+}
+
+/**
+ * The footer's promise about the data, from /state's `delaySeconds`: "about
+ * 10 km and at least an hour old", "about 10 km, shown as it happens" for 0,
+ * "about 10 km and at least 30 minutes old" and so on in between. The 10 km is
+ * the public grid (CLAUDE.md). Null if the delay is not known.
+ */
+export function privacyNote(delaySeconds) {
+  if (!Number.isFinite(delaySeconds) || delaySeconds < 0) return null;
+  const n = Math.round(delaySeconds);
+  const plural = (v, unit) => `${v} ${unit}${v === 1 ? "" : "s"}`;
+  let age;
+  if (n === 0) return "Positions are approximate (about 10 km), shown as it happens.";
+  if (n === 3600) age = "an hour";
+  else if (n % 3600 === 0) age = plural(n / 3600, "hour");
+  else if (n >= 3600) age = `${Math.round(n / 360) / 10} hours`;
+  else if (n >= 60) age = plural(Math.round(n / 60), "minute");
+  else age = plural(n, "second");
+  return `Positions are approximate (about 10 km) and at least ${age} old.`;
 }
 
 /**

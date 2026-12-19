@@ -56,6 +56,9 @@ describe("statusSentence", () => {
   it("not started", () => {
     expect(lib.statusSentence({ latest: null }, now)).toBe("The trip hasn't started yet");
   });
+  it("parked at the start names the first stop", () => {
+    expect(lib.statusSentence({ latest: null }, now, "Akron")).toBe("Ready to leave Akron");
+  });
   it("region", () => {
     const s = { ...base, latest: { ...base.latest, region: { id: "r", name: "Town", kind: "city" } } };
     expect(lib.statusSentence(s, now)).toBe("Last seen near Town, about 2 h ago");
@@ -352,5 +355,46 @@ describe("marker size by zoom", () => {
     expect(m.east.anchor[0]).toBeCloseTo(lib.MARKER.east.anchor[0] * 2, 1);
     expect(m.west.anchor[1]).toBeCloseTo(lib.MARKER.west.anchor[1] * 2, 1);
     expect(lib.markerAtWidth(50)).toEqual(lib.MARKER);
+  });
+});
+
+describe("parked start", () => {
+  const route = {
+    line: [[41.08, -81.52], [41.08, -81.42], [41.18, -81.32]] as [number, number][],
+    totalM: 25000,
+    stops: [{ name: "Akron", routeM: 0 }, { name: "Town", routeM: 25000 }],
+  };
+  it("sits on the route's start, facing along leg 1, named for the first stop", () => {
+    const p = lib.parkedPose(route)!;
+    expect(p.cell).toEqual([41.08, -81.52]);
+    expect(p.name).toBe("Akron");
+    expect(p.heading).toBeGreaterThan(80);
+    expect(p.heading).toBeLessThan(100);
+    expect(lib.readyToLeave(p.name!)).toBe("Ready to leave Akron");
+  });
+  it("is null without a line, and nameless without stops", () => {
+    expect(lib.parkedPose(null)).toBeNull();
+    expect(lib.parkedPose({ line: [] })).toBeNull();
+    expect(lib.parkedPose({ line: route.line, totalM: 25000 })!.name).toBeNull();
+  });
+});
+
+describe("privacyNote", () => {
+  it("one hour", () => {
+    expect(lib.privacyNote(3600)).toBe("Positions are approximate (about 10 km) and at least an hour old.");
+  });
+  it("no delay", () => {
+    expect(lib.privacyNote(0)).toBe("Positions are approximate (about 10 km), shown as it happens.");
+  });
+  it("other delays", () => {
+    expect(lib.privacyNote(1800)).toBe("Positions are approximate (about 10 km) and at least 30 minutes old.");
+    expect(lib.privacyNote(60)).toBe("Positions are approximate (about 10 km) and at least 1 minute old.");
+    expect(lib.privacyNote(30)).toBe("Positions are approximate (about 10 km) and at least 30 seconds old.");
+    expect(lib.privacyNote(7200)).toBe("Positions are approximate (about 10 km) and at least 2 hours old.");
+    expect(lib.privacyNote(5400)).toBe("Positions are approximate (about 10 km) and at least 1.5 hours old.");
+  });
+  it("unknown", () => {
+    expect(lib.privacyNote(undefined)).toBeNull();
+    expect(lib.privacyNote(-1)).toBeNull();
   });
 });
