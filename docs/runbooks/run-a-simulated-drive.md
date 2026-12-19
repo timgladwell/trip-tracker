@@ -118,11 +118,20 @@ An hour or more later, since public data trails by `DELAY_SECONDS`:
   (Workers & Pages, `trip-tracker-dev`, Metrics) over the same window; they
   should be close to `totals.attempts`. Compare D1 rows with the `trip-dev`
   Metrics tab for that day. CPU p99 must stay under 10 ms. If Cloudflare rejects
-  a field, rerun with `--raw` to see the replies.
+  a field, rerun with `--raw` to see the replies. `--raw` prints IPs and
+  headers from Workers Logs: read it on screen, never paste or commit it.
+
+  The same run also reads Workers Logs (token needs Workers Observability:
+  Read) and prints, and stores under `usage.logs`, CPU and wall time per route
+  (`/ping`, `/state`, `/route`, `other`) as n, p50, p95 and max; `/ping` CPU by
+  `fixes` in the batch; `/state` cache hit and miss counts; and the five slowest
+  requests by wall time. Only route, status, times, `fixes` and `cache` are kept.
+  If that query fails the rest is still reported and the exit code is 1.
 
 ## Appendix: reading dev's logs
 
-Dev has Workers Logs on (#53). In the dashboard, open Workers & Pages →
+Dev has Workers Logs on (#53). `scripts/usage.mjs` summarises them; to read
+individual requests, in the dashboard open Workers & Pages →
 `trip-tracker-dev` → **Observability**, choose the run's window, and:
 
 - **CPU per request:** each invocation log has `$workers.cpuTimeMs` (whole ms)

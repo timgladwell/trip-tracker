@@ -10,12 +10,16 @@
 // The token is Account Analytics: Read only, from the environment, never an
 // argument. The window is run.json's startedAt to the last batches.jsonl send
 // plus 2 minutes. D1 numbers are whole UTC days. --raw prints each raw reply,
-// for when Cloudflare rejects a field name.
+// for when Cloudflare rejects a field name. Raw Workers Logs replies include
+// client IPs and headers: --raw output is for the screen only, never to paste or commit.
+// Workers Logs (per-request CPU and wall time by route) need Workers Observability: Read
+// on the same token; if that query fails the rest is still reported.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { MAX_PAGES, PAGE_LIMIT, buildLogsRequest, eventsOf, invocationsOf, logsUrl, renderLogs, summarizeLogs } from './usage-logs-lib.mjs';
 import { ENDPOINT, buildQueries, buildUsage, computeWindow, lastSentAtOf, readDevDatabaseId, renderTable } from './usage-lib.mjs';
 
 const USAGE =
@@ -104,12 +108,46 @@ async function main() {
     console.error(`${e.message}\nRe-run with --raw to see every reply.`);
     return 1;
   }
+  let logsFailed = false;
+  try {
+    usage.logs = await fetchLogs({ token, accountId, script: v.script, window, raw: v.raw });
+  } catch (e) {
+    logsFailed = true;
+    console.error(`Workers Logs: ${e.message}\nThe rest of the usage is still reported. Re-run with --raw to see the replies.`);
+  }
   console.log(renderTable(usage));
+  if (usage.logs) console.log(renderLogs(usage.logs));
   if (!v['no-write']) {
     await writeFile(join(runDir, 'run.json'), JSON.stringify({ ...run, usage }, null, 2) + '\n');
     console.log(`usage written to ${join(runDir, 'run.json')}`);
   }
-  return 0;
+  return logsFailed ? 1 : 0;
+}
+
+// Pages through the events view (cursor: $metadata.id of the last event) and summarises.
+async function fetchLogs({ token, accountId, script, window, raw }) {
+  const events = [];
+  let offset;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const res = await fetch(logsUrl(accountId), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(buildLogsRequest({ script, window, offset })),
+    });
+    const text = await res.text();
+    if (raw) console.log(`--- logs page ${page} (HTTP ${res.status}) --- (contains IPs and headers: local only)\n${text}`);
+    if (!res.ok) {
+      const hint = res.status === 401 || res.status === 403 ? '\nThe token lacks Workers Observability: Read.' : '';
+      throw new Error(`HTTP ${res.status}: ${text.slice(0, 500)}${hint}`);
+    }
+    const got = eventsOf(JSON.parse(text), `logs page ${page}`);
+    events.push(...got);
+    const last = got.at(-1)?.$metadata?.id;
+    if (got.length < PAGE_LIMIT || !last || last === offset) break;
+    offset = last;
+    if (page === MAX_PAGES) console.error(`Workers Logs: stopped at ${MAX_PAGES} pages; the summary is partial.`);
+  }
+  return summarizeLogs(invocationsOf(events));
 }
 
 main().then(

@@ -54,6 +54,7 @@ export interface Usage {
     account: D1Summary & { pctRowsRead: number; pctRowsWritten: number };
   };
   limits: Limits;
+  logs?: import('./usage-logs-lib.mjs').LogsSummary;
 }
 
 export const ENDPOINT: string;
