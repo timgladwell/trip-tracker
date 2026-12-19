@@ -6,7 +6,7 @@ phone drives along one route leg in real time and posts Overland batches to
 wipes the drive data first and stamps the app version.
 
 Code: `scripts/sim-drive.mjs` and `scripts/sim-drive-lib.mjs` (plan and pacing),
-`worker/testrun.ts` (`POST /admin/test-run`).
+`worker/testrun.ts` (`POST /admin/test-run`), `scripts/usage.mjs` (cost, after the run).
 
 ## Pre-checks
 
@@ -59,3 +59,20 @@ An hour or more later, since public data trails by `DELAY_SECONDS`:
   fixes in the offline window arrived in one batch (the `batches.jsonl` entry
   with the most fixes).
 - Distance on `/state` is close to `distanceKm` in `run.json`.
+- **Cost against the free plan.** On the Mac, with a read-only token
+  (Account Analytics: Read) and the account id:
+
+  ```sh
+  read -s CLOUDFLARE_ANALYTICS_TOKEN; export CLOUDFLARE_ANALYTICS_TOKEN
+  export CLOUDFLARE_ACCOUNT_ID=<account id>
+  node scripts/usage.mjs <trip-data>/test-runs/<run id>
+  ```
+
+  It prints the Worker's requests, errors and CPU p50/p99 for the run window,
+  the D1 rows read and written, and the account's day so far as a percentage of
+  the free plan, and stores it as `usage` in that run's `run.json`. D1 numbers
+  are whole UTC days, not the run alone. Compare requests with the dashboard
+  (Workers & Pages, `trip-tracker-dev`, Metrics) over the same window; they
+  should be close to `totals.attempts`. Compare D1 rows with the `trip-dev`
+  Metrics tab for that day. CPU p99 must stay under 10 ms. If Cloudflare rejects
+  a field, rerun with `--raw` to see the replies.
