@@ -351,6 +351,14 @@ export function rocketHome(rangeM, massKg = CAR_KG, g = GRAVITY) {
   return { speedMs, flightS, apexM: rangeM / 4, energyJ, bigMacs: energyJ / BIG_MAC_J };
 }
 
+/** Launch speed as "3,565 km/h (990 m/s)" or "2,215 mph (990 m/s)"; "unknown" if not a speed. */
+export function formatSpeed(speedMs, unit, locale) {
+  if (!Number.isFinite(speedMs) || speedMs < 0) return "unknown";
+  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  const main = unit === "mi" ? `${n.format((speedMs * 3600) / 1609.344)} mph` : `${n.format((speedMs * 3600) / 1000)} km/h`;
+  return `${main} (${n.format(speedMs)} m/s)`;
+}
+
 /** Seconds as "2 min 23 s" (or "1 h 5 min" from an hour up). */
 export function formatDuration(s) {
   if (!Number.isFinite(s) || s < 0) return "unknown";
@@ -372,7 +380,8 @@ export function bananasTravelled(drivenM) {
 export function frodoProgress(drivenM, walkM = FRODO_M) {
   if (!Number.isFinite(drivenM) || drivenM < 0) return null;
   const percent = (drivenM / walkM) * 100;
-  return { fraction: Math.min(percent / 100, 1), percent, over: Math.max(percent - 100, 0) };
+  // ringPercent: where the ring sits along the bar, clamped to the volcano at 100.
+  return { fraction: Math.min(percent / 100, 1), ringPercent: Math.min(percent, 100), percent, over: Math.max(percent - 100, 0) };
 }
 
 /**

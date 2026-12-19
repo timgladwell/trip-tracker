@@ -30,7 +30,7 @@ h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .cow .cow-note { font-size: .75rem; color: #666; margin-top: .8rem; }
 .cow .cow-intro { font-style: italic; margin-top: .6rem; }
 .cow progress { width: 100%; height: .7rem; accent-color: #2563eb; }
-.trebuchet { width: 100%; max-width: 26rem; height: auto; display: block; }
+.trebuchet { width: 100%; max-width: 26rem; height: auto; display: block; overflow: visible; } /* the trebuchet image straddles the launch point */
 .trebuchet .tb-ground { stroke: #bbb; stroke-width: 1; }
 .trebuchet .tb-arc { fill: none; stroke: #2563eb; stroke-width: 2; stroke-dasharray: 5 3; }
 .trebuchet .tb-dim { stroke: #666; stroke-width: 1; }
@@ -38,3 +38,9 @@ h2 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .trebuchet .tb-end { fill: #c0392b; }
 .trebuchet .tb-home { fill: #1a7f37; }
 .trebuchet .tb-apex { fill: #2563eb; }
+.walk { display: flex; align-items: center; gap: .4rem; }
+.walk-frodo { height: 1.4rem; width: auto; flex: none; }
+.walk-track { position: relative; flex: 1; margin: .2rem 1rem; line-height: 1; }
+.walk-track progress { display: block; }
+.walk-mark { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 1.4rem; line-height: 1; pointer-events: none; }
+.walk-ring { z-index: 1; }
