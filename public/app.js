@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, trebuchetRange, formatSpeed, formatDuration, parabolaPath, bananasTravelled, frodoProgress,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, trebuchetRange, formatSpeed, formatDuration, parabolaPath, bananasTravelled, frodoProgress, parkedPose, privacyNote, readyToLeave,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -171,15 +171,19 @@ function renderMap() {
     }
   }
 
-  if (state?.latest) {
-    const c = state.latest.cell;
-    L.circle(c, { radius: FUZZ_RADIUS_M, color: "#c0392b", weight: 2, fillOpacity: 0.2 }).addTo(layers);
+  // Position: the fuzzed cell once there is a fix; before it, the reindeer
+  // waits at the route's start with no fuzz circle (#105).
+  const parked = state?.latest ? null : parkedPose(route);
+  if (state?.latest || parked) {
+    const c = parked ? parked.cell : state.latest.cell;
+    const heading = parked ? parked.heading : headingDeg(state, route);
+    if (!parked) L.circle(c, { radius: FUZZ_RADIUS_M, color: "#c0392b", weight: 2, fillOpacity: 0.2 }).addTo(layers);
     // Art is 7.2x the shown size for sharp high-DPI screens. The reindeer's nose
     // marks the centre of the fuzzed cell, not a precise position.
-    const sleigh = sleighHtml(headingDeg(state, route));
+    const sleigh = sleighHtml(heading);
     sleighMarker = L.marker(c, { interactive: false, icon: sleighIcon(sleigh) }).addTo(layers);
-    sleighHeading = headingDeg(state, route);
-    const text = state.latest.region?.name ?? "About here";
+    sleighHeading = heading;
+    const text = parked ? (parked.name ? readyToLeave(parked.name) : "Ready to leave") : (state.latest.region?.name ?? "About here");
     L.marker(c, {
       interactive: false,
       icon: L.divIcon({
@@ -229,7 +233,9 @@ window.addEventListener("resize", onResize);
 window.addEventListener("orientationchange", onResize);
 
 function renderPanel() {
-  $("status").textContent = statusSentence(state);
+  $("status").textContent = statusSentence(state, Date.now(), parkedPose(route)?.name);
+  const note = privacyNote(state?.delaySeconds);
+  if (note) $("privacy").textContent = note;
   $("driven").textContent = formatDistance(state?.drivenM, unit);
   // Before the trip there is no progress, so the whole route is left to go.
   const left = hasStarted(state) ? state?.remainM : (state?.remainM ?? state?.totalM ?? route?.totalM);
