@@ -245,7 +245,35 @@ export const MARKER = {
 // is in view (it would cover too much map on a phone), large when zoomed in so
 // the faces are recognisable (#88). Interpolated between entries, clamped at
 // both ends. Tune the numbers here only.
-export const MARKER_WIDTH_BY_ZOOM = [[6, 50], [8, 75], [10, 100], [12, 120]];
+export const MARKER_WIDTH_BY_ZOOM = [[6, 50], [8, 100], [10, 135], [12, 160]];
+
+// Screens at least this wide (CSS px) are "wide": the whole route is fitted at
+// the closest half step that contains it, and the marker is drawn larger. Below
+// it (a phone) the fit takes the higher zoom instead (#94). Tune here only.
+export const NARROW_BELOW_PX = 600;
+// Factor on the table's width on wide screens, so desktop isn't stuck at the phone size.
+export const WIDE_MARKER_FACTOR = 1.4;
+
+export function isNarrow(innerWidth) {
+  return innerWidth < NARROW_BELOW_PX;
+}
+
+/** Marker width for a zoom and screen width: the table, times WIDE_MARKER_FACTOR on wide screens. */
+export function markerWidthFor(zoom, innerWidth) {
+  return markerWidthForZoom(zoom) * (isNarrow(innerWidth) ? 1 : WIDE_MARKER_FACTOR);
+}
+
+/**
+ * `ideal` (the unsnapped zoom at which the route just fits) on the `step` grid:
+ * down to the step below by default, so the route is contained (wide screens);
+ * `higher` takes the step above when it falls between steps, a closer view that
+ * cuts off a far corner (phones). Capped at `max`.
+ */
+export function snapZoom(ideal, step, higher, max = Infinity) {
+  const n = ideal / step;
+  const k = higher ? Math.ceil(n - 1e-6) : Math.floor(n + 1e-6);
+  return Math.min(k * step, max);
+}
 
 export function markerWidthForZoom(zoom, table = MARKER_WIDTH_BY_ZOOM) {
   if (!Number.isFinite(zoom) || zoom <= table[0][0]) return table[0][1];
@@ -384,21 +412,24 @@ export function cowLines({ rangeM, now, unit }) {
 }
 
 /**
- * Padding for fitting the map so the marker and its label stay inside it.
- * `map` is the map's {width, height}; `boxes` are on-screen boxes
- * {left, top, right, bottom} in map-container px (the marker as drawn,
- * rotated, and the label); `pad` is the padding in use
- * {left, top, right, bottom}. Each side whose box spills outside the map
- * grows by the overflow plus `margin`, so a phone keeps as much route as
- * the marker allows; sides that fit keep their padding.
+ * How far to move the map content so every box is inside the map with
+ * `margin` px to spare. `map` is the map's {width, height}; `boxes` are
+ * on-screen boxes {left, top, right, bottom} in map-container px (the marker
+ * as drawn, rotated, and its label). Returns {dx, dy}: the content moves by
+ * that much, so Leaflet's `panBy` takes the negation. All boxes move as one;
+ * if together they are wider or taller than the map, the left/top edge wins.
+ * No boxes, or all inside: {dx: 0, dy: 0}.
  */
-export function fitPadding(map, boxes, pad, margin = 8) {
-  const out = { ...pad };
-  for (const b of boxes) {
-    if (b.left < 0) out.left = Math.max(out.left, pad.left - b.left + margin);
-    if (b.top < 0) out.top = Math.max(out.top, pad.top - b.top + margin);
-    if (b.right > map.width) out.right = Math.max(out.right, pad.right + b.right - map.width + margin);
-    if (b.bottom > map.height) out.bottom = Math.max(out.bottom, pad.bottom + b.bottom - map.height + margin);
-  }
-  return out;
+export function containShift(map, boxes, margin = 8) {
+  if (!boxes.length) return { dx: 0, dy: 0 };
+  const left = Math.min(...boxes.map((b) => b.left));
+  const top = Math.min(...boxes.map((b) => b.top));
+  const right = Math.max(...boxes.map((b) => b.right));
+  const bottom = Math.max(...boxes.map((b) => b.bottom));
+  const axis = (lo, hi, size) => {
+    if (lo < margin) return margin - lo;
+    if (hi > size - margin) return Math.max((size - margin) - hi, margin - lo);
+    return 0;
+  };
+  return { dx: axis(left, right, map.width), dy: axis(top, bottom, map.height) };
 }

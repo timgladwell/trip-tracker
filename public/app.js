@@ -1,13 +1,13 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthForZoom, markerAtWidth, fitPadding, haversineM, cowLines,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, cowLines,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const FUZZ_RADIUS_M = 5500;
 const $ = (id) => document.getElementById(id);
 
-const map = L.map("map", { zoomControl: true }).setView([42, -80], 5);
+const map = L.map("map", { zoomControl: true, zoomSnap: 0.5 }).setView([42, -80], 5);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 18,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -64,7 +64,7 @@ function reached(stop, visited) {
 // the reindeer faces, clear of the sleigh trailing behind.
 function sleighHtml(heading) {
   const { west, tiltDeg } = sleighPose(heading);
-  const M = markerAtWidth(markerWidthForZoom(map.getZoom()));
+  const M = markerAtWidth(markerWidthFor(map.getZoom(), window.innerWidth));
   const s = west ? M.west : M.east;
   const origin = `${s.anchor[0]}px ${s.anchor[1]}px`;
   return {
@@ -75,34 +75,35 @@ function sleighHtml(heading) {
   };
 }
 
-// Fit the route, then refit with extra padding on any side where the marker
-// or its label spills outside the map (the position is often at the route's
-// edge). The boxes are measured on screen, rotated as drawn; each refit moves
-// the marker, so measure again, a few times at most.
+// Frame the route, then keep the marker in view (#94). The story is the route
+// and the progress along it, so the view is never centred on the marker.
+// 1. Fit the route on the half-step grid (zoomSnap 0.5). Leaflet's
+//    getBoundsZoom only snaps down, so read the unsnapped zoom (zoomSnap
+//    briefly 0) and snap it ourselves: down on wide screens (the whole route
+//    fits), up on phones (a closer view; a far corner may be cut off).
+// 2. Measure the marker and label boxes as drawn (rotated) and pan just enough
+//    to bring them inside. Query the elements only now: the zoom change
+//    redrew the marker (setIcon on zoomend, #88), replacing its <img>.
 function fitKeepingMarkerInside(b) {
-  let pad = { left: 24, top: 24, right: 24, bottom: 24 };
-  const fit = () => map.fitBounds(b, {
-    paddingTopLeft: [pad.left, pad.top], paddingBottomRight: [pad.right, pad.bottom],
-    maxZoom: 12, animate: false,
+  const pad = L.point(24, 24);
+  const step = 0.5;
+  const snap = map.options.zoomSnap;
+  map.options.zoomSnap = 0;
+  const ideal = map.getBoundsZoom(b, false, pad);
+  map.options.zoomSnap = snap;
+  const zoom = snapZoom(ideal, step, isNarrow(window.innerWidth), 12);
+  map.setView(b.getCenter(), zoom, { animate: false });
+
+  const els = [...document.querySelectorAll("#map img[src^='/img/marker'], #map .here-label")];
+  if (!els.length) return;
+  const m = $("map").getBoundingClientRect();
+  const boxes = els.map((e) => {
+    const r = e.getBoundingClientRect();
+    return { left: r.left - m.left, top: r.top - m.top, right: r.right - m.left, bottom: r.bottom - m.top };
   });
-  fit();
-  // Query the elements on every pass: a refit that changes the zoom redraws
-  // the marker (setIcon on zoomend, #88), replacing its <img>.
-  const query = () => [...document.querySelectorAll("#map img[src^='/img/marker'], #map .here-label")];
-  if (!query().length) return;
   const size = map.getSize();
-  for (let i = 0; i < 3; i++) {
-    const els = query();
-    const m = $("map").getBoundingClientRect();
-    const boxes = els.map((e) => {
-      const r = e.getBoundingClientRect();
-      return { left: r.left - m.left, top: r.top - m.top, right: r.right - m.left, bottom: r.bottom - m.top };
-    });
-    const next = fitPadding({ width: size.x, height: size.y }, boxes, pad);
-    if (JSON.stringify(next) === JSON.stringify(pad)) return;
-    pad = next;
-    fit();
-  }
+  const { dx, dy } = containShift({ width: size.x, height: size.y }, boxes);
+  if (dx || dy) map.panBy([-dx, -dy], { animate: false });
 }
 
 function sleighIcon(s) {
