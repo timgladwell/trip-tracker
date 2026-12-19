@@ -20,7 +20,7 @@ try {
   const r = await convertTripData(dir, { toleranceM, boxKm });
   console.log(`Converted ${r.legs.length} legs and ${r.regions} regions into ${dir}/processed (tolerance ${toleranceM} m, box ${boxKm} km)`);
   if (r.waypoints.length) console.log(`  waypoints (no region, nothing split): ${r.waypoints.join('; ')}`);
-  for (const l of r.legs) console.log(`  ${l.file}: ${l.inputPoints} -> ${l.points} points`);
+  for (const l of r.legs) console.log(`  ${l.file}: ${l.inputPoints} -> ${l.points} points${l.via.length ? `, via ${l.via.join(', ')}` : ''}`);
 } catch (e) {
   console.error(`convert-trip-data: ${e.message}`);
   process.exitCode = 1;

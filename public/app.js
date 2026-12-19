@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, trebuchetRange, formatSpeed, formatDuration, parabolaPath, bananasTravelled, frodoProgress, parkedPose, privacyNote, readyToLeave,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, trebuchetRange, formatSpeed, formatDuration, parabolaPath, bananasTravelled, frodoProgress, parkedPose, privacyNote, readyToLeave, legVia, legTitle,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -361,12 +361,27 @@ function renderStops(visited) {
   toggle.hidden = stops.length < 2;
   toggle.setAttribute("aria-expanded", String(showAllStops || !leg));
   toggle.textContent = showAllStops || !leg ? "Show current leg only" : "Show all stops";
+  // A day-trip destination ("via") is ticked once its region has been visited. /state has no
+  // visit time per leg, so once progress is known it must also be at or past the leg's start
+  // (a later leg's Newmarket isn't ticked by an earlier visit); otherwise visited at all.
+  const viaReached = (v, from) => {
+    const cur = cursorM(state);
+    const started = cur == null || !hasStarted(state) || from.routeM <= cur + 1;
+    return started && visited.has(v.id);
+  };
+  const viaItems = (items) =>
+    items.map((v) => {
+      const li = document.createElement("li");
+      li.textContent = v.name;
+      li.className = v.reached ? "via visited" : "via";
+      return li;
+    });
   if (!leg) {
-    for (const s of collapseStops(stops, (st) => reached(st, visited))) {
+    for (const s of collapseStops(stops, (st) => reached(st, visited), route?.legs, viaReached)) {
       const li = document.createElement("li");
       li.textContent = s.name;
       if (s.reached) li.className = "visited";
-      list.append(li);
+      list.append(li, ...viaItems(s.via));
     }
     return;
   }
@@ -386,7 +401,14 @@ function renderStops(visited) {
   note.textContent = leg.phase === "after" ? "Arrived" : leg.phase === "before" ? `${formatDistance(leg.lengthM, unit)} to drive` : `${toGo} to go`;
   meter.setAttribute("aria-label", "Progress on this leg");
   bar.append(meter, note);
-  list.append(stopItem(stops[leg.from]), bar, stopItem(stops[leg.to]));
+  const via = legVia(stops, route?.legs, leg.from, viaReached);
+  if (via.length) {
+    const title = document.createElement("li");
+    title.className = "leg-title";
+    title.textContent = legTitle(stops[leg.from].name, via, stops[leg.to].name);
+    list.append(title);
+  }
+  list.append(stopItem(stops[leg.from]), ...viaItems(via), bar, stopItem(stops[leg.to]));
 }
 
 const REPO = "https://github.com/timgladwell/trip-tracker";

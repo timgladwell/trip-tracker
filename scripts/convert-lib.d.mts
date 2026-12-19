@@ -12,7 +12,7 @@ export function convertTripData(
   dir: string,
   opts?: { toleranceM?: number; boxKm?: number },
 ): Promise<{
-  legs: { file: string; points: number; inputPoints: number }[];
+  legs: { file: string; points: number; inputPoints: number; via: string[] }[];
   regions: number;
   waypoints: string[];
 }>;

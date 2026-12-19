@@ -9,10 +9,16 @@
 //                  seq must be exactly 1..n, unique; stops are ordered by seq (array position is
 //                  not trusted). legs.length === stops.length - 1; leg i runs from the stop with
 //                  seq i+1 to the stop with seq i+2. A region id may appear more than once
-//                  (e.g. a base visited twice).
+//                  (e.g. a base visited twice). A leg entry is a file name, or
+//                  { "file", "via": ["<regionId>", ...] }: `via` is the ordered list of
+//                  day-trip destinations (regions of kind "place") the leg passes through
+//                  between its two stops, so Pickering -> Newmarket -> Pickering is one leg,
+//                  not two. Absent means none (every route version loaded before #107).
 //   processed/legs/<file>.geojson
 //                  A GeoJSON Feature or FeatureCollection containing exactly one LineString,
-//                  coordinates in [lon, lat] order.
+//                  coordinates in [lon, lat] order. The converter also writes the leg's
+//                  from, to and via in the Feature's properties, for people; the loader
+//                  reads `via` from route.json only.
 //   processed/regions.json
 //                  [{ "id", "name", "kind": "stop" | "place", "south", "west", "north", "east" }]
 //                  Every region in route.json stops must exist here with kind "stop".
@@ -31,7 +37,8 @@ import {
 } from './geo';
 
 export type RouteStop = { seq: number; region: string };
-export type RouteJson = { stops: RouteStop[]; legs: string[] };
+export type RouteLegEntry = string | { file: string; via?: string[] };
+export type RouteJson = { stops: RouteStop[]; legs: RouteLegEntry[] };
 
 /** Raw input: parsed route.json, parsed regions.json, and parsed legs keyed by file name. */
 export type TripData = {
@@ -42,7 +49,7 @@ export type TripData = {
 
 /** `route.stops` is ordered by seq and `route.legs` by leg position. */
 export type ValidTripData = {
-  route: { stops: string[]; legs: string[] };
+  route: { stops: string[]; legs: string[]; via: string[][] };
   regions: Region[];
   legCoords: LatLon[][];
 };
@@ -51,10 +58,14 @@ export type Statement = { sql: string; params: (string | number | null)[] };
 
 export type StopRow = { seq: number; regionId: string; routeM: number };
 
+/** Leg `seq` runs from stops[seq] to stops[seq + 1]; `via` are region ids of kind "place". */
+export type LegRow = { id: string; via: string[] };
+
 export type ActiveRoute = {
   version: number;
   route: PreparedRoute;
   stops: StopRow[];
+  legs: LegRow[];
   regions: Region[];
 };
 
@@ -121,9 +132,20 @@ export function validateTripData(input: unknown): ValidTripData {
     }
   });
   const stopIds = ordered.map((s) => s.region);
-  if (!Array.isArray(legFiles) || !legFiles.every((s) => typeof s === 'string')) {
-    throw new Error('route.json: legs must be an array of file name strings');
+  const legEntry = (e: unknown): { file: string; via: string[] } | null => {
+    if (typeof e === 'string') return { file: e, via: [] };
+    if (isObj(e) && typeof e.file === 'string') {
+      const via = e.via ?? [];
+      if (Array.isArray(via) && via.every((v) => typeof v === 'string')) return { file: e.file, via: via as string[] };
+    }
+    return null;
+  };
+  const entries = Array.isArray(legFiles) ? legFiles.map(legEntry) : [];
+  if (!Array.isArray(legFiles) || entries.some((e) => e === null)) {
+    throw new Error('route.json: legs must be an array of file names or { file, via: [region ids] } objects');
   }
+  const legNames = (entries as { file: string; via: string[] }[]).map((e) => e.file);
+  const legVia = (entries as { file: string; via: string[] }[]).map((e) => e.via);
   if (stops.length < 2) throw new Error('route.json: need at least 2 stops');
   if (legFiles.length !== stops.length - 1) {
     throw new Error(
@@ -165,14 +187,24 @@ export function validateTripData(input: unknown): ValidTripData {
     }
   }
 
+  legVia.forEach((via, i) => {
+    for (const id of via) {
+      const r = byId.get(id);
+      if (!r) throw new Error(`route.json: leg ${legNames[i]} goes via ${id}, which has no region in regions.json`);
+      if (r.kind !== 'place') {
+        throw new Error(`route.json: leg ${legNames[i]} goes via ${id}, which must have kind "place" but has kind "${r.kind}"`);
+      }
+    }
+  });
+
   if (!isObj(legs)) throw new Error('legs must be an object keyed by file name');
-  const legCoords = (legFiles as string[]).map((file) => {
+  const legCoords = legNames.map((file) => {
     if (!(file in legs)) throw new Error(`leg file ${file} listed in route.json is missing`);
     return extractLineString(file, legs[file]).map(([lon, lat]) => ({ lat, lon }));
   });
 
   return {
-    route: { stops: stopIds, legs: legFiles as string[] },
+    route: { stops: stopIds, legs: legNames, via: legVia },
     regions: regions as Region[],
     legCoords,
   };
@@ -219,8 +251,16 @@ export function buildRouteStatements(
   v.legCoords.forEach((leg, i) => {
     const compact = JSON.stringify(leg.map((p) => [p.lon, p.lat]));
     out.push({
-      sql: 'INSERT INTO route_legs (version, seq, leg_id, geojson, length_m) VALUES (?, ?, ?, ?, ?)',
-      params: [version, i, v.route.legs[i], compact, routeLength(prepareRoute(leg))],
+      sql: 'INSERT INTO route_legs (version, seq, leg_id, geojson, length_m, via) VALUES (?, ?, ?, ?, ?, ?)',
+      params: [
+        version,
+        i,
+        v.route.legs[i],
+        compact,
+        routeLength(prepareRoute(leg)),
+        // NULL, not "[]", when there is none: the same as a route loaded before the column existed.
+        v.route.via[i].length ? JSON.stringify(v.route.via[i]) : null,
+      ],
     });
   });
 
@@ -263,7 +303,7 @@ export async function loadActiveRoute(db: D1Database): Promise<ActiveRoute | nul
 
   const version = active.version;
   const [legs, stops, regions] = await db.batch([
-    db.prepare('SELECT geojson FROM route_legs WHERE version = ? ORDER BY seq').bind(version),
+    db.prepare('SELECT geojson, leg_id, via FROM route_legs WHERE version = ? ORDER BY seq').bind(version),
     db
       .prepare('SELECT seq, region_id, route_m FROM stops WHERE version = ? ORDER BY seq')
       .bind(version),
@@ -277,6 +317,10 @@ export async function loadActiveRoute(db: D1Database): Promise<ActiveRoute | nul
   const legCoords = (legs.results as { geojson: string }[]).map((row) =>
     (JSON.parse(row.geojson) as [number, number][]).map(([lon, lat]) => ({ lat, lon })),
   );
+  const legRows = (legs.results as { leg_id: string; via: string | null }[]).map((row) => ({
+    id: row.leg_id,
+    via: row.via ? (JSON.parse(row.via) as string[]) : [],
+  }));
   const { coords } = concatLegs(legCoords);
   cache = {
     version,
@@ -286,6 +330,7 @@ export async function loadActiveRoute(db: D1Database): Promise<ActiveRoute | nul
       regionId: s.region_id,
       routeM: s.route_m,
     })),
+    legs: legRows,
     regions: regions.results as Region[],
   };
   return cache;

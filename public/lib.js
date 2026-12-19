@@ -178,17 +178,39 @@ export function dedupeLine(line, thresholdM = 200) {
 }
 
 /**
+ * Day-trip destinations of the leg leaving stop `from`, from /route's `legs` (each
+ * `{ seq, via: [{ id, name }] }`; absent on route versions loaded before #107, so none).
+ * `isReached(viaItem, fromStop)` decides per destination. Returns [{ name, reached }].
+ */
+export function legVia(stops, legs, from, isReached) {
+  const via = legs?.[from]?.via ?? [];
+  return via.map((v) => ({ name: v.name, reached: !!isReached(v, stops[from]) }));
+}
+
+/** "Pickering \u2192 Newmarket \u2192 Pickering": the leg's stops with its day-trip destinations between. */
+export function legTitle(fromName, via, toName) {
+  return [fromName, ...via.map((v) => v.name), toName].join(" \u2192 ");
+}
+
+/**
  * Stop list for display: consecutive entries with the same name become one,
  * ticked if either occurrence is reached. `isReached(stop)` decides per entry.
+ * Each entry carries `via`, the day-trip destinations of the leg leaving it (see
+ * `legVia`; `legs` and `isViaReached` as there). Two same-named stops are NOT merged
+ * when the leg between them has day-trip destinations: Pickering -> Newmarket ->
+ * Pickering stays visible as a leg instead of vanishing into one "Pickering".
  */
-export function collapseStops(stops, isReached) {
+export function collapseStops(stops, isReached, legs = [], isViaReached = () => false) {
   const out = [];
-  for (const s of stops ?? []) {
+  (stops ?? []).forEach((s, i) => {
     const done = !!isReached(s);
+    const via = legVia(stops, legs, i, isViaReached);
     const last = out[out.length - 1];
-    if (last && last.name === s.name) last.reached = last.reached || done;
-    else out.push({ name: s.name, reached: done });
-  }
+    if (last && last.name === s.name && !last.via.length) {
+      last.reached = last.reached || done;
+      last.via = via;
+    } else out.push({ name: s.name, reached: done, via });
+  });
   return out;
 }
 

@@ -91,6 +91,45 @@ describe("validateTripData", () => {
     bad((t) => { (t.regions[0] as { kind: string }).kind = "city"; }, /kind must be/));
 });
 
+describe("leg via (#107)", () => {
+  // Leg 3 (base-b -> base-a) goes via the fixture's one Place.
+  const withVia = (via: string[] = ["stop-c"]): TripData => {
+    const t = fixture();
+    t.route.legs[2] = { file: "03-base-b-base-a.geojson", via };
+    return t;
+  };
+
+  it("accepts a file name or a { file, via } entry, and none means no via", () => {
+    expect(validateTripData(fixture()).route.via).toEqual([[], [], []]);
+    const v = validateTripData(withVia());
+    expect(v.route.legs).toEqual(["01-home-base-a.geojson", "02-base-a-base-b.geojson", "03-base-b-base-a.geojson"]);
+    expect(v.route.via).toEqual([[], [], ["stop-c"]]);
+    expect(validateTripData(withVia([])).route.via).toEqual([[], [], []]);
+  });
+  it("rejects a via with no region, a via of kind stop, and a malformed entry", () => {
+    const bad = (t: TripData, msg: RegExp) => expect(() => validateTripData(t)).toThrow(msg);
+    bad(withVia(["nope"]), /via nope, which has no region/);
+    bad(withVia(["home"]), /via home, which must have kind "place" but has kind "stop"/);
+    bad({ ...fixture(), route: { ...fixture().route, legs: [{ file: "a", via: [1] } as never, "b", "c"] } }, /legs must be an array of file names or/);
+  });
+  it("stores via as JSON on the leg row, NULL when none, and loads it back", async () => {
+    await apply(withVia(), 1);
+    const rows = (await env.DB.prepare("SELECT seq, via FROM route_legs ORDER BY seq").all()).results as { seq: number; via: string | null }[];
+    expect(rows.map((r) => r.via)).toEqual([null, null, '["stop-c"]']);
+    expect((await loadActiveRoute(env.DB))!.legs).toEqual([
+      { id: "01-home-base-a.geojson", via: [] },
+      { id: "02-base-a-base-b.geojson", via: [] },
+      { id: "03-base-b-base-a.geojson", via: ["stop-c"] },
+    ]);
+  });
+  it("a route version loaded before the column existed (via NULL) has no via", async () => {
+    await apply(fixture(), 1);
+    await env.DB.exec("UPDATE route_legs SET via = NULL");
+    clearRouteCache();
+    expect((await loadActiveRoute(env.DB))!.legs.map((l) => l.via)).toEqual([[], [], []]);
+  });
+});
+
 describe("alignToPublicGrid", () => {
   it("expands outward to 0.1 / 0.13 cell edges", () => {
     const a = alignToPublicGrid({ id: "x", name: "X", kind: "stop", south: 40.52, north: 40.68, west: -82.05, east: -81.8 });

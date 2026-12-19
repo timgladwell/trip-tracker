@@ -29,7 +29,7 @@ header comment of `worker/route.ts`; a worked example is
    - `Stops`: one point per stop, named as the public page shows it (a town or
      city, never an address). Region id = lowercase name with hyphens; kind
      `stop`.
-   - `Places`: label-only points (e.g. day-trip cities); kind `place`.
+   - `Places`: day-trip destinations, places we go to and come back from without staying (e.g. a city visited from a base); kind `place`. A Places destination in a directions layer does not split a leg and is not a stop: it is recorded as the `via` of the leg it falls in, so Base -> Town -> Base is one leg from Base to Base going via Town, not two legs. Layer it in the directions as Stop, Place, same Stop.
    - One or more **directions layers** (any folder holding a LineString), the
      trip in travel order, as destinations. A layer may hold several
      destinations, as one LineString for the layer or one per segment; both
@@ -44,14 +44,15 @@ header comment of `worker/route.ts`; a worked example is
      endpoints like "Base A, ON").
    - A destination in neither `Stops` nor `Places` is a **waypoint**: it
      splits nothing and gets no region. Stage 2 and 3 list them, so a typo in a
-     stop name shows up there.
+     stop name shows up there. Stage 2 also prints each leg's `via`, so a Places name
+     that does not match (and so became a waypoint) is visible.
    - Box size: every region is `--box-km` across (default 20); a point whose
      description contains `box: <km>` overrides it.
    - Legs don't record which day they are driven, so an overnight stop can't be
      told from a midday one. Accepted.
 2. **Convert.** `node scripts/convert-trip-data.mjs <trip-data-dir>`. Reads only `kml/*.kml`. Writes
-   `processed/route.json`, `processed/regions.json` and
-   `processed/legs/NN-<from>-<to>.geojson`. Legs are simplified with
+   `processed/route.json` (each leg entry is `{file, via}`, `via` the ordered Places region ids the leg passes through), `processed/regions.json` and
+   `processed/legs/NN-<from>-<to>.geojson` (its `via` is also in the Feature properties). Legs are simplified with
    Douglas-Peucker (`--tolerance-m`, default 100 m; the default turns a
    12,000-point, 550 km leg into a few hundred points). Region boxes are
    centred on the KML point, `--box-km` across (default 20, or the point's
@@ -65,7 +66,8 @@ header comment of `worker/route.ts`; a worked example is
 4. **Build SQL.** `node scripts/load-route.mjs <trip-data-dir> [--version N]`.
    Writes `processed/route-v<version>.sql`. Commit `processed/` to trip-data
    (it is the record of what D1 holds).
-5. **Apply.**
+5. **Apply.** The target database needs migration `0004_leg_via.sql` (the route SQL writes
+   `route_legs.via`); `migrations apply` does it, and at a gate it is part of the same step.
    - Local, any time: `npx wrangler d1 migrations apply DB --local`, then
      `npx wrangler d1 execute DB --local --file <trip-data-dir>/processed/route-v<version>.sql`.
    - Dev or prod: the same `execute` with `--env dev` or `--env prod` and
