@@ -224,6 +224,11 @@ describe("spherical cow", () => {
     expect(lib.rocketHome(0)).toBeNull();
     expect(lib.rocketHome(NaN)).toBeNull();
   });
+  it("formats launch speed in the chosen unit", () => {
+    expect(lib.formatSpeed(990.45, "km", "en-US")).toBe("3,566 km/h (990 m/s)");
+    expect(lib.formatSpeed(990.45, "mi", "en-US")).toBe("2,216 mph (990 m/s)");
+    expect(lib.formatSpeed(NaN, "km")).toBe("unknown");
+  });
   it("formats duration", () => {
     expect(lib.formatDuration(143)).toBe("2 min 23 s");
     expect(lib.formatDuration(3900)).toBe("1 h 5 min");
@@ -239,10 +244,12 @@ describe("spherical cow", () => {
     expect(half.percent).toBeCloseTo(50, 6);
     expect(half.fraction).toBeCloseTo(0.5, 6);
     expect(half.over).toBe(0);
+    expect(half.ringPercent).toBeCloseTo(50, 6);
     const over = lib.frodoProgress(2863000 * 1.25);
     expect(over.percent).toBeCloseTo(125, 6);
     expect(over.fraction).toBe(1);
     expect(over.over).toBeCloseTo(25, 6);
+    expect(over.ringPercent).toBe(100);
     expect(lib.frodoProgress(NaN)).toBeNull();
   });
   it("lays out the 45 degree parabola", () => {

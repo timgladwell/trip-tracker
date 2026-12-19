@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, formatDuration, parabolaPath, bananasTravelled, frodoProgress,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, formatSpeed, formatDuration, parabolaPath, bananasTravelled, frodoProgress,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -264,7 +264,18 @@ function trebuchetSvg(rangeM, apexM) {
   svg.append(svgEl("text", { class: "tb-label", x: m.labelX, y: m.labelY + 4, "text-anchor": "middle" }, formatDistance(rangeM, unit)));
   svg.append(line("tb-dim", h.x, h.y1, h.x, h.y2));
   svg.append(svgEl("text", { class: "tb-label", x: h.labelX, y: h.labelY + 4 }, formatDistance(apexM, unit)));
-  svg.append(svgEl("circle", { id: "tb-launch", class: "tb-end", cx: g.start.x, cy: g.start.y, r: 5 }));
+  // Tim's trebuchet stands on the ground at the launch point (public/img/trebuchet.svg,
+  // drawn TB_H high, its base centred on the point). Until the file exists the circle stays.
+  const TB_H = 40;
+  const circle = svgEl("circle", { id: "tb-launch", class: "tb-end", cx: g.start.x, cy: g.start.y, r: 5 });
+  svg.append(circle);
+  const probe = new Image();
+  probe.onload = () => {
+    const w = (probe.naturalWidth / probe.naturalHeight) * TB_H || TB_H;
+    const img = svgEl("image", { id: "tb-launch-img", href: "/img/trebuchet.svg", x: g.start.x - w / 2, y: g.start.y - TB_H, width: w, height: TB_H, "aria-hidden": "true" });
+    circle.replaceWith(img);
+  };
+  probe.src = "/img/trebuchet.svg";
   svg.append(svgEl("circle", { id: "tb-target", class: "tb-end tb-home", cx: g.end.x, cy: g.end.y, r: 5 }));
   svg.append(svgEl("circle", { class: "tb-apex", cx: g.apex.x, cy: g.apex.y, r: 2.5 }));
   return svg;
@@ -288,24 +299,41 @@ function renderCow() {
   if (rocket) {
     add("h3", "Trebuchet home");
     body.append(trebuchetSvg(range, rocket.apexM));
-    add("p", `Flight time ${formatDuration(rocket.flightS)}. Energy: ${Math.round(rocket.bigMacs).toLocaleString()} Big Macs.`);
+    add("p", `Launch speed ${formatSpeed(rocket.speedMs, unit)}. Flight time ${formatDuration(rocket.flightS)}. Energy: ${Math.round(rocket.bigMacs).toLocaleString()} Big Macs.`);
   } else if (started) {
     add("h3", "Trebuchet home");
     add("p", "Practically home already: no trebuchet needed.");
   }
   const bananas = started ? bananasTravelled(state.drivenM) : null;
-  if (bananas != null) {
-    add("h3", "Bananas travelled");
-    add("p", `About ${bananas.toLocaleString()} bananas, laid end to end.`);
-  }
+  if (bananas != null) add("h3", `${bananas.toLocaleString()} \u{1F34C}`);
   const frodo = started ? frodoProgress(state.drivenM) : null;
   if (frodo) {
     add("h3", "Frodo's walk");
+    const row = document.createElement("div");
+    row.className = "walk";
+    const pic = document.createElement("img"); // hidden until public/img/frodo.png loads
+    pic.className = "walk-frodo";
+    pic.alt = "";
+    pic.hidden = true;
+    pic.onload = () => { pic.hidden = false; };
+    pic.src = "/img/frodo.png";
+    const track = document.createElement("div");
+    track.className = "walk-track";
     const bar = document.createElement("progress");
     bar.max = 1;
     bar.value = frodo.fraction;
     bar.setAttribute("aria-label", "Share of Frodo's walk from the Shire to Mount Doom");
-    body.append(bar);
+    const mark = (cls, ch, left) => {
+      const e = document.createElement("span");
+      e.className = `walk-mark ${cls}`;
+      e.setAttribute("aria-hidden", "true");
+      e.textContent = ch;
+      e.style.left = `${left}%`;
+      return e;
+    };
+    track.append(bar, mark("walk-volcano", "\u{1F30B}", 100), mark("walk-ring", "\u{1F48D}", frodo.ringPercent));
+    row.append(pic, track);
+    body.append(row);
     const pct = (n) => `${Math.round(n).toLocaleString()}%`;
     add("p", frodo.over > 0
       ? `${pct(frodo.percent)} of the way from the Shire to Mount Doom (${formatDistance(2863000, unit)}): we've out-walked Frodo by ${pct(frodo.over)}.`
