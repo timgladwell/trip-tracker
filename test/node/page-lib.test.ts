@@ -263,22 +263,50 @@ describe("spherical cow", () => {
   });
 });
 
-describe("fitPadding", () => {
+describe("containShift", () => {
   const map = { width: 393, height: 600 };
-  const pad = { left: 24, top: 24, right: 24, bottom: 24 };
-  it("keeps the padding when every box fits", () => {
-    expect(lib.fitPadding(map, [{ left: 30, top: 30, right: 200, bottom: 100 }], pad)).toEqual(pad);
+  it("does nothing when every box is inside with the margin, or there are none", () => {
+    expect(lib.containShift(map, [{ left: 30, top: 30, right: 200, bottom: 100 }])).toEqual({ dx: 0, dy: 0 });
+    expect(lib.containShift(map, [])).toEqual({ dx: 0, dy: 0 });
   });
-  it("grows only the overflowing sides, by the overflow plus 8 px", () => {
-    const out = lib.fitPadding(map, [
-      { left: -20, top: 10, right: 80, bottom: 90 },
-      { left: 300, top: 500, right: 400, bottom: 610 },
-    ], pad);
-    expect(out).toEqual({ left: 24 + 20 + 8, top: 24, right: 24 + 7 + 8, bottom: 24 + 10 + 8 });
+  it("moves the content right and down for left and top overflow, plus the margin", () => {
+    expect(lib.containShift(map, [{ left: -20, top: -5, right: 80, bottom: 90 }])).toEqual({ dx: 28, dy: 13 });
   });
-  it("takes the larger of two boxes on one side", () => {
-    const out = lib.fitPadding(map, [{ left: -5, top: 0, right: 9, bottom: 9 }, { left: -40, top: 0, right: 9, bottom: 9 }], pad);
-    expect(out.left).toBe(24 + 40 + 8);
+  it("moves the content left and up for right and bottom overflow", () => {
+    expect(lib.containShift(map, [{ left: 300, top: 500, right: 400, bottom: 610 }])).toEqual({ dx: -15, dy: -18 });
+  });
+  it("treats the boxes as one group", () => {
+    const out = lib.containShift(map, [{ left: -5, top: 100, right: 40, bottom: 140 }, { left: 40, top: 100, right: 120, bottom: 140 }]);
+    expect(out).toEqual({ dx: 13, dy: 0 });
+  });
+  it("lets the left edge win when the boxes are wider than the map", () => {
+    expect(lib.containShift({ width: 100, height: 100 }, [{ left: -10, top: 20, right: 150, bottom: 40 }]).dx).toBe(18);
+  });
+});
+
+describe("snapZoom", () => {
+  it("snaps down by default and up when asked", () => {
+    expect(lib.snapZoom(7.3, 0.5, false)).toBe(7);
+    expect(lib.snapZoom(7.3, 0.5, true)).toBe(7.5);
+    expect(lib.snapZoom(7.8, 0.5, false)).toBe(7.5);
+    expect(lib.snapZoom(7.8, 0.5, true)).toBe(8);
+  });
+  it("leaves a zoom already on a step, despite float noise", () => {
+    expect(lib.snapZoom(7.5, 0.5, true)).toBe(7.5);
+    expect(lib.snapZoom(7.5000001, 0.5, true)).toBe(7.5);
+    expect(lib.snapZoom(7.4999999, 0.5, false)).toBe(7.5);
+  });
+  it("caps at the maximum", () => {
+    expect(lib.snapZoom(12.2, 0.5, true, 12)).toBe(12);
+  });
+});
+
+describe("wide and narrow screens", () => {
+  it("draws the marker larger on wide screens only", () => {
+    expect(lib.isNarrow(393)).toBe(true);
+    expect(lib.isNarrow(1280)).toBe(false);
+    expect(lib.markerWidthFor(6, 393)).toBe(50);
+    expect(lib.markerWidthFor(6, 1280)).toBeCloseTo(50 * lib.WIDE_MARKER_FACTOR);
   });
 });
 
@@ -286,11 +314,12 @@ describe("marker size by zoom", () => {
   it("looks up the table, interpolating and clamping", () => {
     expect(lib.markerWidthForZoom(3)).toBe(50);
     expect(lib.markerWidthForZoom(6)).toBe(50);
-    expect(lib.markerWidthForZoom(7)).toBe(62.5);
-    expect(lib.markerWidthForZoom(8)).toBe(75);
-    expect(lib.markerWidthForZoom(9)).toBe(87.5);
-    expect(lib.markerWidthForZoom(10)).toBe(100);
-    expect(lib.markerWidthForZoom(16)).toBe(120);
+    expect(lib.markerWidthForZoom(7)).toBe(75);
+    expect(lib.markerWidthForZoom(8)).toBe(100);
+    expect(lib.markerWidthForZoom(9)).toBe(117.5);
+    expect(lib.markerWidthForZoom(10)).toBe(135);
+    expect(lib.markerWidthForZoom(11)).toBe(147.5);
+    expect(lib.markerWidthForZoom(16)).toBe(160);
     expect(lib.markerWidthForZoom(NaN)).toBe(50);
   });
   it("scales size and nose anchors together", () => {
