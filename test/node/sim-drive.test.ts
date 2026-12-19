@@ -67,8 +67,26 @@ describe("planDrive", () => {
     expect(p.batches.map((b) => [b.atS, b.to])).toEqual([[60, 3], [90, 4]]);
   });
 
+  it("splits a send over maxBatch into back-to-back batches of at most maxBatch", () => {
+    // fix every 6 s, send every 240 s (40 fixes); offline from 660 s to 1200 s skips two sends,
+    // so the send at 1200 s holds 120 fixes: 50 + 50 + 20.
+    const p = planDrive(line, { fixEverySec: 6, sendEverySec: 240, maxBatch: 50, minutes: 30, offlineAtMin: 11, offlineForMin: 9 }, START);
+    expect(p.batches.every((b) => b.to - b.from <= 50)).toBe(true);
+    const at = (s: number) => p.batches.filter((b) => b.atS === s).map((b) => b.to - b.from);
+    expect(at(1200)).toEqual([50, 50, 20]);
+    p.batches.forEach((b, i) => i > 0 && expect(b.from).toBe(p.batches[i - 1].to));
+    expect(p.batches[p.batches.length - 1].to).toBe(p.fixes.length);
+    expect(p.maxBatch).toBe(50);
+  });
+
+  it("leaves sends whole when maxBatch is 0", () => {
+    const p = planDrive(line, { fixEverySec: 6, sendEverySec: 300, minutes: 10, offlineForMin: 0 }, START);
+    expect(p.batches.map((b) => b.to - b.from)).toEqual([51, 50, 1].slice(0, p.batches.length));
+  });
+
   it("rejects bad options and a start past the end", () => {
     expect(() => planDrive(line, { speedKmh: 0 }, START)).toThrow(/speedKmh/);
+    expect(() => planDrive(line, { maxBatch: -1 }, START)).toThrow(/maxBatch/);
     expect(() => planDrive(line, { startKm: 500 }, START)).toThrow(/past the leg/);
   });
 });
@@ -114,6 +132,20 @@ describe("runDrive", () => {
     expect(h.sent).toEqual([3, 2, 2]);
     expect(t).toEqual({ attempts: 3, failures: 0, sentFixes: 7, pending: 0 });
     expect(h.records[0].body.locations[0].properties.timestamp).toBe("2026-12-20T09:00:00+0000");
+  });
+
+  it("drains a split queue in pieces, each accepted before the next, and stops at a failure", async () => {
+    const split = planDrive(line, { fixEverySec: 6, sendEverySec: 300, maxBatch: 20, minutes: 5, offlineForMin: 0 }, START);
+    const h = harness([ok]);
+    const t = await runDrive(split, h.deps);
+    expect(h.sent.every((n) => n <= 20)).toBe(true);
+    expect(t.sentFixes).toBe(split.fixes.length);
+    expect(t.pending).toBe(0);
+    const f = harness([ok, { status: 500, text: "boom" }, ok]);
+    const t2 = await runDrive(split, f.deps);
+    expect(f.sent.slice(0, 3)).toEqual([20, 20, 20]); // piece 2 fails, nothing after it in that send
+    expect(t2.failures).toBe(1);
+    expect(t2.pending).toBe(0);
   });
 
   it("retries a rejected batch with the next send", async () => {

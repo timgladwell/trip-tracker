@@ -10,6 +10,8 @@ export interface DriveOpts {
   offlineAtMin?: number;
   offlineForMin?: number;
   minutes?: number;
+  /** 0 = no limit. */
+  maxBatch?: number;
 }
 
 export interface DriveFix {
@@ -34,6 +36,7 @@ export interface DrivePlan {
   endReason: 'minutes' | 'leg-end';
   durationS: number;
   legKm: number;
+  maxBatch: number;
 }
 
 export interface RunTotals {

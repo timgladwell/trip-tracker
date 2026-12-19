@@ -14,6 +14,7 @@ export const DEFAULTS = {
   offlineAtMin: 15,
   offlineForMin: 12,
   minutes: 45,
+  maxBatch: 0,
 };
 
 // Coordinates ([lon, lat]) of leg `legN` (1-based, in route.json's order) from a
@@ -49,13 +50,16 @@ function pointAt(coords, cumM, km) {
 //   batches: [{ atS, from, to }]; at atS seconds the app sends fixes[from..to).
 //            A send inside the offline window is skipped, so the first send
 //            after it holds the whole queue. Fixes left when the drive ends go
-//            in one last batch at the end.
+//            in one last batch at the end. With maxBatch > 0 a send of more
+//            fixes goes out as several back-to-back entries of at most
+//            maxBatch, sharing one atS, as Overland drains its queue.
 //   endReason: 'minutes' or 'leg-end'.
 export function planDrive(coords, opts, startMs) {
   const o = { ...DEFAULTS, ...opts };
   for (const k of ['speedKmh', 'fixEverySec', 'sendEverySec', 'minutes']) {
     if (!(o[k] > 0)) throw new Error(`${k} must be positive, got ${o[k]}`);
   }
+  if (!(Number.isInteger(o.maxBatch) && o.maxBatch >= 0)) throw new Error(`maxBatch must be a whole number, 0 or more, got ${o.maxBatch}`);
   if (!(o.startKm >= 0)) throw new Error(`startKm must be 0 or more, got ${o.startKm}`);
   if (coords.length < 2) throw new Error('A leg needs at least two points');
 
@@ -92,7 +96,11 @@ export function planDrive(coords, opts, startMs) {
   const flush = (atS) => {
     let to = sent;
     while (to < fixes.length && fixes[to].t <= atS) to++;
-    if (to > sent) batches.push({ atS, from: sent, to });
+    for (let from = sent; from < to; ) {
+      const end = o.maxBatch > 0 ? Math.min(to, from + o.maxBatch) : to;
+      batches.push({ atS, from, to: end });
+      from = end;
+    }
     sent = to;
   };
   for (let s = o.sendEverySec; s <= lastT; s += o.sendEverySec) {
@@ -100,7 +108,7 @@ export function planDrive(coords, opts, startMs) {
     flush(s);
   }
   flush(Math.max(lastT, 0));
-  return { fixes, batches, endReason, durationS: lastT, legKm };
+  return { fixes, batches, endReason, durationS: lastT, legKm, maxBatch: o.maxBatch };
 }
 
 export function batchBody(fixes) {
@@ -108,7 +116,9 @@ export function batchBody(fixes) {
 }
 
 // Runs a plan in real time. A batch that doesn't come back {"result":"ok"} is
-// kept and goes out with the next send, as Overland does; the end of the plan
+// kept and goes out with the next send, as Overland does (in pieces of at most
+// plan.maxBatch, each accepted before the next goes, and none sent after a
+// failure); the end of the plan
 // gets `finalRetries` more tries, `retryGapMs` apart.
 //   send(body) -> { status, text }   (throws on a network error)
 //   sleep(ms), now() -> ms, log(line), record(entry): injected.
@@ -116,8 +126,9 @@ export function batchBody(fixes) {
 export async function runDrive(plan, { send, sleep, now, log, record, startMs, finalRetries = 3, retryGapMs = 30000 }) {
   let queue = [];
   const totals = { attempts: 0, failures: 0, sentFixes: 0, pending: 0 };
-  const attempt = async (label) => {
-    const body = batchBody(queue);
+  const attemptOne = async (label, n) => {
+    const chunk = queue.slice(0, n);
+    const body = batchBody(chunk);
     let status = 0;
     let text = '';
     try {
@@ -132,14 +143,24 @@ export async function runDrive(plan, { send, sleep, now, log, record, startMs, f
       ok = false;
     }
     totals.attempts++;
-    await record({ sentAt: new Date(now()).toISOString(), label, fixes: queue.length, status, reply: text, ok, body });
+    await record({ sentAt: new Date(now()).toISOString(), label, fixes: chunk.length, status, reply: text, ok, body });
     if (ok) {
-      log(`${label}: ${queue.length} fixes ok`);
-      totals.sentFixes += queue.length;
-      queue = [];
+      log(`${label}: ${chunk.length} fixes ok`);
+      totals.sentFixes += chunk.length;
+      queue = queue.slice(chunk.length);
     } else {
       totals.failures++;
-      log(`${label}: ${queue.length} fixes NOT accepted (HTTP ${status}: ${text}); will retry at the next send`);
+      log(`${label}: ${chunk.length} fixes NOT accepted (HTTP ${status}: ${text}); will retry at the next send`);
+    }
+    return ok;
+  };
+  const attempt = async (label) => {
+    const cap = plan.maxBatch > 0 ? plan.maxBatch : Infinity;
+    let part = 0;
+    while (queue.length > 0) {
+      part++;
+      const tag = queue.length > cap || part > 1 ? `${label} part ${part}` : label;
+      if (!(await attemptOne(tag, cap))) return;
     }
   };
 

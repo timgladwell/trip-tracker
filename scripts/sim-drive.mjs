@@ -8,7 +8,7 @@
 //   INGEST_TOKEN=... node scripts/sim-drive.mjs <trip-data-dir> --url https://HOST/ping
 //     [--allow-remote] [--reset] [--label TEXT] [--leg 1] [--start-km 0]
 //     [--speed-kmh 90] [--fix-every 30] [--send-every 60] [--offline-at 15]
-//     [--offline-for 12] [--minutes 45] [--out ../trip-data/test-runs] [--dry-run]
+//     [--offline-for 12] [--minutes 45] [--max-batch 0] [--out ../trip-data/test-runs] [--dry-run]
 //
 // <trip-data-dir> holds processed/route.json and processed/legs/*.geojson. A
 // fix is recorded every --fix-every seconds, stamped now; every --send-every
@@ -28,7 +28,7 @@ import { DEFAULTS, loadLeg, planDrive, runDrive } from './sim-drive-lib.mjs';
 const USAGE =
   'Usage: INGEST_TOKEN=... node scripts/sim-drive.mjs <trip-data-dir> --url URL [--allow-remote] ' +
   '[--reset] [--label T] [--leg N] [--start-km N] [--speed-kmh N] [--fix-every S] [--send-every S] ' +
-  '[--offline-at M] [--offline-for M] [--minutes M] [--out DIR] [--dry-run]';
+  '[--offline-at M] [--offline-for M] [--minutes M] [--max-batch N] [--out DIR] [--dry-run]';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -57,6 +57,7 @@ async function main() {
       'offline-at': { type: 'string', default: String(DEFAULTS.offlineAtMin) },
       'offline-for': { type: 'string', default: String(DEFAULTS.offlineForMin) },
       minutes: { type: 'string', default: String(DEFAULTS.minutes) },
+      'max-batch': { type: 'string', default: String(DEFAULTS.maxBatch) },
       out: { type: 'string', default: '../trip-data/test-runs' },
       'dry-run': { type: 'boolean', default: false },
     },
@@ -82,6 +83,7 @@ async function main() {
     offlineAtMin: Number(v['offline-at']),
     offlineForMin: Number(v['offline-for']),
     minutes: Number(v.minutes),
+    maxBatch: Number(v['max-batch']),
   };
   const coords = await loadLeg(dir, opts.legN);
 
