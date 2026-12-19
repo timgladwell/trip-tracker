@@ -305,7 +305,7 @@ function renderCow() {
     add("p", "Practically home already: no trebuchet needed.");
   }
   const bananas = started ? bananasTravelled(state.drivenM) : null;
-  if (bananas != null) add("h3", `about ${bananas.toLocaleString()} \u{1F34C}`);
+  if (bananas != null) add("h3", `${bananas.toLocaleString()} \u{1F34C}`);
   const frodo = started ? frodoProgress(state.drivenM) : null;
   if (frodo) {
     add("h3", "Frodo's walk");
