@@ -91,9 +91,23 @@ function fitKeepingMarkerInside(b) {
   map.options.zoomSnap = 0;
   const ideal = map.getBoundsZoom(b, false, pad);
   map.options.zoomSnap = snap;
-  const zoom = snapZoom(ideal, step, isNarrow(window.innerWidth), 12);
-  map.setView(b.getCenter(), zoom, { animate: false });
+  const narrow = isNarrow(window.innerWidth);
+  let zoom = snapZoom(ideal, step, narrow, 12);
+  // Wide screens show the whole route: if panning to keep the marker in view
+  // pushes part of the route out, back off half a step and try again. Phones
+  // accept a cut-off far corner for the closer view (#94).
+  for (let i = 0; i < 4; i++) {
+    map.setView(b.getCenter(), zoom, { animate: false });
+    panMarkerIntoView();
+    if (narrow || map.getBounds().contains(b)) return;
+    zoom -= step;
+  }
+}
 
+// Pan just enough to bring the marker and its label fully inside the map.
+// Query the elements now: a zoom change redrew the marker (setIcon on
+// zoomend, #88), replacing its <img>.
+function panMarkerIntoView() {
   const els = [...document.querySelectorAll("#map img[src^='/img/marker'], #map .here-label")];
   if (!els.length) return;
   const m = $("map").getBoundingClientRect();
