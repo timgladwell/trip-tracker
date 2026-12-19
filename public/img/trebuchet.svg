@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 400" width="420" height="400">
+  <defs>
+    
+    <linearGradient id="woodGoldV" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#a86800" />
+      <stop offset="50%" stop-color="#f2ae00" />
+      <stop offset="100%" stop-color="#b87300" />
+    </linearGradient>
+
+    <linearGradient id="woodGoldH" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a86800" />
+      <stop offset="50%" stop-color="#f2ae00" />
+      <stop offset="100%" stop-color="#b87300" />
+    </linearGradient>
+
+    
+    <linearGradient id="woodGoldDiagL" x1="0%" y1="0%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#a86800" />
+      <stop offset="50%" stop-color="#e5a000" />
+      <stop offset="100%" stop-color="#a86800" />
+    </linearGradient>
+
+    <linearGradient id="woodGoldDiagR" x1="0%" y1="50%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#a86800" />
+      <stop offset="50%" stop-color="#e5a000" />
+      <stop offset="100%" stop-color="#a86800" />
+    </linearGradient>
+
+    
+    <linearGradient id="beamGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#9e5200" />
+      <stop offset="50%" stop-color="#cc720e" />
+      <stop offset="100%" stop-color="#874300" />
+    </linearGradient>
+
+    
+    <linearGradient id="weightGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#690000" />
+      <stop offset="55%" stop-color="#cf0000" />
+      <stop offset="100%" stop-color="#7a0000" />
+    </linearGradient>
+
+    
+    <radialGradient id="wheelGrad" cx="45%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#e00000" />
+      <stop offset="70%" stop-color="#a30000" />
+      <stop offset="100%" stop-color="#5c0000" />
+    </radialGradient>
+
+    
+    <linearGradient id="pouchGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d90000" />
+      <stop offset="60%" stop-color="#7d0000" />
+      <stop offset="100%" stop-color="#450000" />
+    </linearGradient>
+
+    
+    <linearGradient id="carBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fdfdfd" />
+      <stop offset="50%" stop-color="#e8ecee" />
+      <stop offset="100%" stop-color="#ccd2d6" />
+    </linearGradient>
+    <linearGradient id="carGlass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#526068" />
+      <stop offset="50%" stop-color="#2e383d" />
+      <stop offset="100%" stop-color="#1a2024" />
+    </linearGradient>
+  </defs>
+
+  
+  <path d="M 148 380 L 418 380 L 418 386 L 148 386 Z" fill="#c47800" stroke="#000" stroke-width="1" />
+
+  
+  <path d="M 277 200 L 277 240 L 222 346 L 201 346 Z" fill="url(#woodGoldDiagL)" stroke="#000" stroke-width="1" />
+
+  
+  <path d="M 295 200 L 295 240 L 350 346 L 371 346 Z" fill="url(#woodGoldDiagR)" stroke="#000" stroke-width="1" />
+
+  
+  <path d="M 196 346 L 376 346 L 376 370 L 196 370 Z" fill="url(#woodGoldH)" stroke="#000" stroke-width="1" />
+
+  
+  <path d="M 94 62 L 348 158 L 342 172 L 88 76 Z" fill="url(#beamGrad)" stroke="#000" stroke-width="1" />
+
+  
+  <path d="M 276 120 L 296 120 L 296 346 L 276 346 Z" fill="url(#woodGoldV)" stroke="#000" stroke-width="1" />
+
+  
+  <path d="M 282.5 142 A 3.5 3.5 0 1 0 289.5 142 A 3.5 3.5 0 1 0 282.5 142 Z" fill="#000" />
+
+  
+  <path d="M 321 153 L 373 153 L 373 221 L 321 221 Z" fill="url(#weightGrad)" stroke="#000" stroke-width="1" />
+
+  
+  <path d="M 343.5 165 A 3.5 3.5 0 1 0 350.5 165 A 3.5 3.5 0 1 0 343.5 165 Z" fill="#000" />
+
+  
+  <path d="M 91 65 L 80 59 L 81.5 56.5 L 92.5 62.5 Z" fill="#d90000" stroke="#000" stroke-width="0.7" />
+
+  
+  <path d="M 88 61 L 91 63 L 87 69 L 84 67 Z" fill="none" stroke="#2233aa" stroke-width="2" />
+
+  
+  <path d="M 88 66 L 24 190" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" />
+
+  
+  <path d="M 96 71 L 49 198" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" />
+
+  
+  <path d="M 94 70 A 2.5 2.5 0 1 0 99 70 A 2.5 2.5 0 1 0 94 70 Z" fill="#000" />
+
+  
+  <g transform="translate(8, 175) rotate(-18) scale(0.32)">
+    
+    <path d="M 55 48 L 118 42 L 122 47 L 58 53 Z" fill="#1e2226" stroke="#000" stroke-width="2" />
+    <path d="M 185 45 L 232 50 L 230 55 L 185 50 Z" fill="#1e2226" stroke="#000" stroke-width="2" />
+
+    
+    <path d="M 16 125 L 14 102 C 15 92, 22 80, 32 68 C 40 58, 52 50, 72 48 L 145 48 C 165 48, 195 54, 215 62 C 232 70, 245 86, 260 95 L 330 105 C 350 110, 368 122, 376 135 C 380 145, 382 162, 378 175 L 368 190 L 340 198 L 285 202 L 195 202 L 125 196 L 65 186 L 24 172 Z" fill="url(#carBody)" stroke="#111" stroke-width="3" />
+
+    
+    <path d="M 24 156 L 65 172 L 125 182 L 195 186 L 285 188 L 368 178 L 378 164 L 375 178 L 365 192 L 338 200 L 285 203 L 195 203 L 125 198 L 65 188 L 24 174 Z" fill="#1a1d20" stroke="#000" stroke-width="1.5" />
+
+    
+    <path d="M 15 104 L 28 102 L 24 120 L 14 118 Z" fill="#a81010" stroke="#000" stroke-width="1.5" />
+
+    
+    <path d="M 38 92 L 46 72 C 52 64, 65 58, 82 57 L 138 56 L 134 102 L 40 100 Z" fill="url(#carGlass)" stroke="#111" stroke-width="2" />
+    
+    <path d="M 92 57 L 98 57 L 94 101 L 88 101 Z" fill="#111" />
+    
+    <path d="M 148 56 L 208 62 C 228 70, 240 84, 248 96 L 146 102 Z" fill="url(#carGlass)" stroke="#111" stroke-width="2" />
+
+    
+    <path d="M 118 96 L 146 95 C 150 95, 152 106, 148 112 L 120 112 Z" fill="#f0f2f4" stroke="#111" stroke-width="2" />
+    <path d="M 134 112 L 142 112 L 144 120 L 136 120 Z" fill="#1a1d20" />
+
+    
+    <path d="M 28 164 C 30 128, 72 128, 74 168 L 68 172 C 66 138, 36 138, 34 166 Z" fill="#181a1c" />
+    
+    <path d="M 138 184 C 142 135, 198 135, 204 188 L 194 190 C 190 148, 150 148, 146 186 Z" fill="#181a1c" />
+
+    
+    <path d="M 258 122 L 348 118 L 368 136 L 355 162 L 268 166 L 248 142 Z" fill="#111315" stroke="#000" stroke-width="2" />
+    
+    <path d="M 254 138 L 362 134 L 360 142 L 256 146 Z" fill="#2c3136" />
+    
+    <path d="M 300 138 A 14 8 0 1 0 328 138 A 14 8 0 1 0 300 138 Z" fill="#1b4280" stroke="#cdd4db" stroke-width="2" />
+    <path d="M 314 132 L 316 138 L 314 144 L 312 138 Z" fill="#fff" />
+
+    
+    <path d="M 192 115 L 242 118 L 252 140 L 204 138 Z" fill="#dfe6eb" stroke="#111" stroke-width="2" />
+    <path d="M 198 120 L 228 122 L 234 132 L 202 130 Z" fill="#283036" />
+    <path d="M 194 117 L 208 118 L 204 128 L 192 126 Z" fill="#d47215" />
+
+    
+    <path d="M 205 162 L 238 162 L 242 182 L 202 182 Z" fill="#14171a" stroke="#000" stroke-width="1.5" />
+    <path d="M 216 172 A 5 5 0 1 0 226 172 A 5 5 0 1 0 216 172 Z" fill="#eef4f8" stroke="#444" stroke-width="1" />
+
+    
+    <path d="M 24 166 A 26 28 0 1 0 76 166 A 26 28 0 1 0 24 166 Z" fill="#181a1c" stroke="#000" stroke-width="2" />
+    <path d="M 32 166 A 18 20 0 1 0 68 166 A 18 20 0 1 0 32 166 Z" fill="#c5cbd0" />
+    <path d="M 50 146 L 52 166 L 50 186 L 48 166 Z M 32 166 L 50 164 L 68 166 L 50 168 Z" fill="#181a1c" />
+    <path d="M 46 166 A 4 4 0 1 0 54 166 A 4 4 0 1 0 46 166 Z" fill="#181a1c" />
+
+    
+    <path d="M 134 182 A 34 38 0 1 0 202 182 A 34 38 0 1 0 134 182 Z" fill="#181a1c" stroke="#000" stroke-width="2" />
+    <path d="M 144 182 A 24 27 0 1 0 192 182 A 24 27 0 1 0 144 182 Z" fill="#d0d6dc" />
+    <path d="M 168 155 L 171 182 L 168 209 L 165 182 Z M 144 182 L 168 179 L 192 182 L 168 185 Z M 151 163 L 168 182 L 185 201 L 168 182 Z M 185 163 L 168 182 L 151 201 L 168 182 Z" fill="#1c2024" />
+    <path d="M 162 182 A 6 6 0 1 0 174 182 A 6 6 0 1 0 162 182 Z" fill="#1c2024" />
+  </g>
+
+  
+  <path d="M 27 184 C 12 195, 5 210, 14 220 C 26 230, 44 222, 49 200 C 44 208, 36 213, 28 211 C 21 208, 22 196, 27 184 Z" fill="url(#pouchGrad)" stroke="#000" stroke-width="1" />
+
+  
+  <path d="M 162 358 A 22 22 0 1 0 206 358 A 22 22 0 1 0 162 358 Z" fill="url(#wheelGrad)" stroke="#000" stroke-width="1" />
+  <path d="M 181.5 358 A 2.5 2.5 0 1 0 186.5 358 A 2.5 2.5 0 1 0 181.5 358 Z" fill="#000" />
+
+  
+  <path d="M 364 358 A 22 22 0 1 0 408 358 A 22 22 0 1 0 364 358 Z" fill="url(#wheelGrad)" stroke="#000" stroke-width="1" />
+  <path d="M 383.5 358 A 2.5 2.5 0 1 0 388.5 358 A 2.5 2.5 0 1 0 383.5 358 Z" fill="#000" />
+</svg>
