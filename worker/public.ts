@@ -61,6 +61,9 @@ export async function handleState(
 ): Promise<Response> {
   const key = cacheKey(request);
   const hit = await cache?.match(key);
+  // Cache outcome per request for Workers Logs (#53, #74): whether the Cache
+  // API actually serves /state on workers.dev.
+  console.log(JSON.stringify({ event: "state", cache: hit ? "hit" : cache ? "miss" : "none" }));
   if (hit) return hit;
 
   const delay = Number(env.DELAY_SECONDS) || 0;

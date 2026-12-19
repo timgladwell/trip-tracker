@@ -119,3 +119,15 @@ An hour or more later, since public data trails by `DELAY_SECONDS`:
   should be close to `totals.attempts`. Compare D1 rows with the `trip-dev`
   Metrics tab for that day. CPU p99 must stay under 10 ms. If Cloudflare rejects
   a field, rerun with `--raw` to see the replies.
+
+## Appendix: reading dev's logs
+
+Dev has Workers Logs on (#53). In the dashboard, open Workers & Pages →
+`trip-tracker-dev` → **Observability**, choose the run's window, and:
+
+- **CPU per request:** each invocation log has `$workers.cpuTimeMs` (whole ms)
+  and the request URL; filter by URL path (`/ping`, `/state`, `/route`).
+- **Batch size:** each `POST /ping` writes `{"event":"ping","fixes":N}`, in the
+  same invocation as its `cpuTimeMs`, so CPU can be read against batch size
+  (#97).
+- **Cache:** each `GET /state` writes `{"event":"state","cache":"hit|miss"}`.

@@ -205,5 +205,9 @@ export async function handlePing(request: Request, env: Env): Promise<Response> 
       await db.batch(stmts);
     }
   }
+  // One structured line per batch for Workers Logs (#53): the batch size, so
+  // each invocation's cpuTimeMs can be matched to it (#97). Never log the body
+  // or any coordinate; the raw fixes are Tim's real-time location.
+  console.log(JSON.stringify({ event: "ping", fixes: body.locations.length }));
   return json({ result: "ok" });
 }
