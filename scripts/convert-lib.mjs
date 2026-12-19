@@ -170,7 +170,9 @@ function layerPath(layer) {
  * vertex slice of each leg between consecutive stops. Directions layers are the trip in
  * document order; consecutive layers must join (last destination of one is the first of the
  * next). Destinations in neither Stops nor Places are waypoints: they split nothing and
- * get no region. A Places match is label-only: it is not a stop and not a waypoint.
+ * get no region. A Places match is not a stop and not a waypoint: it is a day-trip destination
+ * within a leg, so it splits nothing and is recorded as `via` (region ids, in travel order) on
+ * the leg it falls in, which still runs from one Stops destination to the next (#107).
  */
 export function planTrip(kml) {
   const ids = new Map();
@@ -213,19 +215,28 @@ export function planTrip(kml) {
       const stop = matchPoint(d.name, kml.stops);
       const place = stop ? null : matchPoint(d.name, kml.places);
       if (!stop && !place) waypoints.push(d.name.trim());
-      marks.push({ name: d.name, idx: offset + idx[i], region: stop ? regionId(stop.name) : null });
+      marks.push({
+        name: d.name,
+        idx: offset + idx[i],
+        region: stop ? regionId(stop.name) : null,
+        place: place ? regionId(place.name) : null,
+      });
     });
     prev = { name: layer.destinations[layer.destinations.length - 1].name, layer: layer.name };
   }
 
   const stopMarks = marks.filter((m) => m.region !== null);
+  const stopMarkPos = marks.map((m, k) => (m.region !== null ? k : -1)).filter((k) => k >= 0);
   if (stopMarks.length < 2) throw new Error('KML: the directions layers visit fewer than 2 destinations that are in the Stops layer');
   const stops = stopMarks.map((m, i) => ({ seq: i + 1, region: m.region }));
   const legs = [];
   for (let i = 1; i < stopMarks.length; i++) {
     const [a, b] = [stopMarks[i - 1], stopMarks[i]];
     if (b.idx <= a.idx) throw new Error(`KML: "${a.name}" and "${b.name}" are consecutive stops but split at the same vertex, so their leg has no length`);
-    legs.push({ from: a.region, to: b.region, coords: coords.slice(a.idx, b.idx + 1) });
+    const via = marks
+      .slice(stopMarkPos[i - 1] + 1, stopMarkPos[i])
+      .flatMap((m) => (m.place ? [m.place] : []));
+    legs.push({ from: a.region, to: b.region, via, coords: coords.slice(a.idx, b.idx + 1) });
   }
   return { regions, stops, legs, waypoints };
 }
@@ -243,8 +254,8 @@ const pad2 = (n) => String(n).padStart(2, '0');
 
 const jsonLines = (items) => '[\n' + items.map((i) => '  ' + JSON.stringify(i)).join(',\n') + '\n]\n';
 
-function legFile(coords, from, to) {
-  const head = `{"type":"Feature","properties":{"from":${JSON.stringify(from)},"to":${JSON.stringify(to)}},"geometry":{"type":"LineString","coordinates":[\n`;
+function legFile(coords, from, to, via) {
+  const head = `{"type":"Feature","properties":{"from":${JSON.stringify(from)},"to":${JSON.stringify(to)},"via":${JSON.stringify(via)}},"geometry":{"type":"LineString","coordinates":[\n`;
   return head + coords.map((c) => `[${c[0]},${c[1]}]`).join(',\n') + '\n]}}\n';
 }
 
@@ -291,7 +302,8 @@ export async function convertTripData(dir, { toleranceM = DEFAULT_TOLERANCE_M, b
     const simplified = simplify(l.coords, toleranceM).map((c) => [round5(c.lon), round5(c.lat)]);
     return {
       file: `${pad2(i + 1)}-${l.from}-${l.to}.geojson`,
-      text: legFile(simplified, l.from, l.to),
+      text: legFile(simplified, l.from, l.to, l.via),
+      via: l.via,
       points: simplified.length,
       inputPoints: l.coords.length,
     };
@@ -309,11 +321,13 @@ export async function convertTripData(dir, { toleranceM = DEFAULT_TOLERANCE_M, b
     '{\n  "stops": ' +
       jsonLines(plan.stops).replace(/\n$/, '').replace(/\n/g, '\n  ') +
       ',\n  "legs": ' +
-      JSON.stringify(legs.map((l) => l.file), null, 2).replace(/\n/g, '\n  ') +
+      '[\n' +
+      legs.map((l) => '    ' + JSON.stringify({ file: l.file, via: l.via })).join(',\n') +
+      '\n  ]' +
       '\n}\n',
   );
   return {
-    legs: legs.map(({ file, points, inputPoints }) => ({ file, points, inputPoints })),
+    legs: legs.map(({ file, points, inputPoints, via }) => ({ file, points, inputPoints, via })),
     regions: boxes.length,
     waypoints: plan.waypoints,
   };

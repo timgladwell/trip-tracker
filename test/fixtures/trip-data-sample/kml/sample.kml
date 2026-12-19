@@ -67,5 +67,28 @@
       <Point><coordinates>-81.0,41.5,0</coordinates></Point>
     </Placemark>
   </Folder>
+  <Folder>
+    <name>Directions from Base A to Base A via Town C</name>
+    <Placemark>
+      <name>Base A to Town C</name>
+      <LineString><coordinates>-81.000000,41.500000,0 -80.900000,41.580000,0 -80.800000,41.660000,0 -80.700000,41.730000,0 -80.600000,41.800000,0</coordinates></LineString>
+    </Placemark>
+    <Placemark>
+      <name>Town C to Base A</name>
+      <LineString><coordinates>-80.600000,41.800000,0 -80.700000,41.690000,0 -80.800000,41.600000,0 -80.900000,41.520000,0 -81.000000,41.500000,0</coordinates></LineString>
+    </Placemark>
+    <Placemark>
+      <name>Base A</name>
+      <Point><coordinates>-81.0,41.5,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>Town C, ON</name>
+      <Point><coordinates>-80.6,41.8,0</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>Base A, OH</name>
+      <Point><coordinates>-81.0,41.5,0</coordinates></Point>
+    </Placemark>
+  </Folder>
 </Document>
 </kml>

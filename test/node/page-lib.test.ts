@@ -105,6 +105,42 @@ describe("collapseStops", () => {
   });
 });
 
+describe("day-trip legs (#107)", () => {
+  // Home, Pickering, Pickering (day trip via Newmarket), Pickering, Ottawa
+  const stops = ["Home", "Pickering", "Pickering", "Ottawa"].map((name, i) => ({ name, routeM: i * 100 }));
+  const legs = [{ seq: 0, via: [] }, { seq: 1, via: [{ id: "newmarket", name: "Newmarket" }] }, { seq: 2, via: [] }];
+  const viaReached = (v: { id: string }) => v.id === "newmarket";
+
+  it("legVia names a leg's destinations and ticks each by the callback; none when absent", () => {
+    expect(lib.legVia(stops, legs, 1, viaReached)).toEqual([{ name: "Newmarket", reached: true }]);
+    expect(lib.legVia(stops, legs, 1, () => false)).toEqual([{ name: "Newmarket", reached: false }]);
+    expect(lib.legVia(stops, legs, 0, viaReached)).toEqual([]);
+    expect(lib.legVia(stops, undefined, 1, viaReached)).toEqual([]); // route version loaded before #107
+    expect(lib.legVia(stops, legs, 9, viaReached)).toEqual([]);
+  });
+  it("legTitle joins the stops with the destinations between", () => {
+    expect(lib.legTitle("Pickering", [{ name: "Newmarket" }], "Pickering")).toBe("Pickering \u2192 Newmarket \u2192 Pickering");
+    expect(lib.legTitle("Home", [], "Pickering")).toBe("Home \u2192 Pickering");
+  });
+  it("collapseStops keeps a same-named pair apart when the leg between has a via, and attaches it", () => {
+    const r = lib.collapseStops(stops.slice(0, 3).concat(stops[1]), () => false, legs, viaReached);
+    // Home, Pickering, Pickering (via Newmarket), Pickering: the first pair has no via and merges
+    expect(r.map((x: { name: string }) => x.name)).toEqual(["Home", "Pickering", "Pickering"]);
+    expect(r[1].via).toEqual([{ name: "Newmarket", reached: true }]);
+    expect(r[2].via).toEqual([]);
+  });
+  it("collapseStops still merges with no legs given, as before", () => {
+    const r = lib.collapseStops(stops, () => false);
+    expect(r.map((x: { name: string }) => x.name)).toEqual(["Home", "Pickering", "Ottawa"]);
+    expect(r.every((x: { via: unknown[] }) => x.via.length === 0)).toBe(true);
+  });
+  it("currentLeg's from/to index into legs, so a day-trip leg is found by `from`", () => {
+    const cur = lib.currentLeg(stops, 150, true);
+    expect(cur).toMatchObject({ from: 1, to: 2 });
+    expect(lib.legVia(stops, legs, cur.from, viaReached)).toHaveLength(1);
+  });
+});
+
 describe("currentLeg", () => {
   const stops = [0, 100, 100, 300, 500].map((routeM) => ({ routeM }));
   it("shows the first leg before departure, whatever the cursor", () => {

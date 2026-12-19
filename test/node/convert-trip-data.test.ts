@@ -81,7 +81,10 @@ describe("convertTripData on the sample", () => {
       "01-home-base-a.geojson",
       "02-base-a-base-b.geojson",
       "03-base-b-base-a.geojson",
+      "04-base-a-base-a.geojson",
     ]);
+    // The day-trip leg runs Base A -> Town C -> Base A: one leg, from and to the same stop, via Town C.
+    expect(r.legs.map((l) => l.via)).toEqual([[], [], [], ["town-c"]]);
     expect(readdirSync(join(d, "processed/legs")).sort()).toEqual(r.legs.map((l) => l.file));
     for (const l of r.legs) expect(l.points).toBeLessThan(l.inputPoints);
 
@@ -91,8 +94,20 @@ describe("convertTripData on the sample", () => {
       { seq: 2, region: "base-a" },
       { seq: 3, region: "base-b" },
       { seq: 4, region: "base-a" },
+      { seq: 5, region: "base-a" },
     ]);
-    expect(route.legs).toHaveLength(3);
+    expect(route.legs).toEqual([
+      { file: "01-home-base-a.geojson", via: [] },
+      { file: "02-base-a-base-b.geojson", via: [] },
+      { file: "03-base-b-base-a.geojson", via: [] },
+      { file: "04-base-a-base-a.geojson", via: ["town-c"] },
+    ]);
+    const dayTrip = JSON.parse(read(d, "processed/legs/04-base-a-base-a.geojson"));
+    expect(dayTrip.properties).toEqual({ from: "base-a", to: "base-a", via: ["town-c"] });
+    const dc = dayTrip.geometry.coordinates;
+    expect(dc[0]).toEqual([-81, 41.5]);
+    expect(dc).toContainEqual([-80.6, 41.8]); // the day trip's far end is on the leg
+    expect(dc[dc.length - 1]).toEqual([-81, 41.5]);
 
     const regions = JSON.parse(read(d, "processed/regions.json"));
     // home (41.0, -82.0): 20 km box, expanded outward to 0.1 x 0.13 degree cells
@@ -166,7 +181,8 @@ describe("convertTripData on the sample", () => {
     const out = execFileSync("node", [join(ROOT, "scripts/convert-trip-data.mjs"), d, "--tolerance-m", "50", "--box-km", "25"], { encoding: "utf8" });
     expect(out).toMatch(/tolerance 50 m, box 25 km/);
     expect(out).toMatch(/waypoints.*Overlook Pass/);
-    expect(JSON.parse(read(d, "processed/route.json")).legs).toHaveLength(3);
+    expect(JSON.parse(read(d, "processed/route.json")).legs).toHaveLength(4);
+    expect(out).toMatch(/04-base-a-base-a.geojson: \d+ -> \d+ points, via town-c/);
   });
 });
 
@@ -198,6 +214,23 @@ describe("KML layouts", () => {
     const r = await run(`<Folder><name>L1</name>${line("-82,41,0 -81,41.5,0")}${dest("Home", -82, 41)}${dest("Base A", -81, 41.5)}</Folder>
       <Folder><name>L2</name>${line("-81,41.5,0 -80,42.5,0")}${dest("Base A, ON", -81, 41.5)}${dest("Base B", -80, 42.5)}</Folder>`);
     expect(r.legs).toHaveLength(2);
+  });
+  it("records Places destinations between two stops as the leg's via, in order, not as stops", async () => {
+    const d = mkdtempSync(join(tmpdir(), "trip-data-"));
+    dirs.push(d);
+    mkdirSync(join(d, "kml"));
+    const places = `<Folder><name>Places</name>${dest("Town X", -81.6, 41.2)}${dest("Town Y", -81.3, 41.4)}</Folder>`;
+    writeFileSync(
+      join(d, "kml/t.kml"),
+      `<kml><Document>${stops}${places}<Folder><name>L</name>${line("-82,41,0 -81.6,41.2,0 -81.3,41.4,0 -81,41.5,0 -80,42.5,0")}
+        ${dest("Home", -82, 41)}${dest("Town X", -81.6, 41.2)}${dest("Town Y, ON", -81.3, 41.4)}${dest("Base A", -81, 41.5)}${dest("Roadside", -80.5, 42)}${dest("Base B", -80, 42.5)}</Folder></Document></kml>`,
+    );
+    const r = await convertTripData(d, { toleranceM: 0 });
+    expect(r.legs.map((l) => [l.file, l.via])).toEqual([
+      ["01-home-base-a.geojson", ["town-x", "town-y"]],
+      ["02-base-a-base-b.geojson", []], // a waypoint is not a via
+    ]);
+    expect(r.waypoints).toEqual(["Roadside"]);
   });
   it("errors when two layers do not join", async () => {
     await expect(
@@ -259,7 +292,7 @@ describe("validateTripData script", () => {
     const d = sample();
     await convertTripData(d);
     const r = await validateTripData(d);
-    expect(r.legs).toHaveLength(3);
+    expect(r.legs).toHaveLength(4);
     expect(r.tooBig).toEqual([]);
     for (const l of r.legs) expect(l.bytes).toBeGreaterThan(l.points * 10);
     const out = execFileSync("node", [join(ROOT, "scripts/validate-trip-data.mjs"), d], { encoding: "utf8" });
@@ -330,7 +363,11 @@ describe("load-route on processed/", () => {
     execFileSync("node", [join(ROOT, "scripts/load-route.mjs"), d, "--version", "3"], { stdio: "pipe" });
     const sql = read(d, "processed/route-v3.sql");
     expect(sql).toMatch(/^UPDATE route_versions SET active = 0/);
-    expect(sql.match(/INSERT INTO stops/g)).toHaveLength(4);
-    expect(sql.match(/INSERT INTO route_legs/g)).toHaveLength(3);
+    expect(sql.match(/INSERT INTO stops/g)).toHaveLength(5);
+    expect(sql.match(/INSERT INTO route_legs/g)).toHaveLength(4);
+    // via rides in the leg's row as a JSON array, NULL when the leg has none
+    const legRows = sql.split("\n").filter((l) => l.startsWith("INSERT INTO route_legs"));
+    expect(legRows.map((l) => l.endsWith(", NULL);"))).toEqual([true, true, true, false]);
+    expect(legRows[3]).toMatch(/'04-base-a-base-a.geojson'.*, '\["town-c"\]'\);$/);
   });
 });
