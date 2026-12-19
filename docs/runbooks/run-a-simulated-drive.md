@@ -6,7 +6,9 @@ phone drives along one route leg in real time and posts Overland batches to
 wipes the drive data first and stamps the app version.
 
 Code: `scripts/sim-drive.mjs` and `scripts/sim-drive-lib.mjs` (plan and pacing),
-`worker/testrun.ts` (`POST /admin/test-run`), `scripts/usage.mjs` (cost, after the run).
+`scripts/sim-viewers.mjs` and `scripts/sim-viewers-lib.mjs` (people watching the
+page), `worker/testrun.ts` (`POST /admin/test-run`), `scripts/usage.mjs` (cost,
+after the run).
 
 ## Pre-checks
 
@@ -37,7 +39,8 @@ Code: `scripts/sim-drive.mjs` and `scripts/sim-drive-lib.mjs` (plan and pacing),
    ```
 
    Defaults: leg 1 from km 0 at 90 km/h, a fix every 30 s, a send every 60 s,
-   offline from minute 15 for 12 minutes, 45 minutes in all or the leg's end.
+   no batch limit (`--max-batch N` to split big sends), offline from minute 15
+   for 12 minutes, 45 minutes in all or the leg's end.
    Run `node scripts/sim-drive.mjs` with no arguments for every option.
 2. Watch the log. A batch that does not come back `{"result":"ok"}` is logged
    and goes out again with the next send. The run exits 1 if any fix is never
@@ -45,6 +48,46 @@ Code: `scripts/sim-drive.mjs` and `scripts/sim-drive-lib.mjs` (plan and pacing),
 3. The script writes `<out>/<run id>/run.json` (arguments, the run record,
    totals) and `batches.jsonl` (each batch sent, with its reply). Commit them
    to trip-data, not to this repo.
+
+## Drive plus viewers (second run)
+
+Same pre-checks. The drive uses Overland's batching (`--max-batch 50`: a send of
+more than 50 fixes goes out as back-to-back requests of at most 50, each
+accepted before the next) and viewers watch the page for the same duration.
+Viewers need no token and only GET public paths. Use two terminals, or `&`, both
+under `caffeinate`, and start the viewers right after the drive's `--reset`
+prints its run line (the drive creates `<out>/<run id>/`; the viewers write into
+it). The drive's `--minutes` and the viewers' `--minutes` must match.
+
+```sh
+# terminal 1
+caffeinate -i node scripts/sim-drive.mjs <trip-data-dir> \
+  --url https://<dev-host>.workers.dev/ping --allow-remote \
+  --reset --label "second run: batch 50 + viewers" \
+  --fix-every 6 --send-every 300 --max-batch 50 --minutes 45 --out <trip-data>/test-runs
+
+# terminal 2, once terminal 1 prints "run dir: <path>"
+caffeinate -i node scripts/sim-viewers.mjs \
+  --url https://<dev-host>.workers.dev --allow-remote --minutes 45 \
+  --out <path printed as run dir>
+```
+
+Each regular send holds 50 fixes (300 s / 6 s); the 12-minute offline window
+queues 120, which drains as 50 + 50 + 20. Default viewers: 6 open tabs on the
+5-minute timer, 4 manual reloaders (full page load every 2 to 10 minutes),
+newcomers arriving about every 3 minutes, no stress profile. `--stress N` adds N
+tabs polling `/state` every 60 s; `--tabs`, `--reloaders`, `--newcomer-every`,
+`--seed` and the rest are in the script header. `--dry-run` prints the request
+count without sending.
+
+It writes `viewers.jsonl` (per request: t, viewer, profile, path, status, ms,
+`cfCacheStatus`, `age`) and `viewers-summary.json` beside `run.json`, and prints
+requests per viewer-hour by profile, the `/state` cache hit rate, latency
+p50/p95/p99 and errors. A hit rate of `n/a` means no response carried
+`cf-cache-status`: look at `age` in `viewers.jsonl` instead. When both finish,
+run `scripts/usage.mjs` on the run directory as in the post-checks below, and
+set the summary's worker requests per viewer-hour against the usage totals to
+project a day of viewers against the free plan.
 
 ## Post-checks
 
