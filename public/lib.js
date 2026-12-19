@@ -351,6 +351,20 @@ export function rocketHome(rangeM, massKg = CAR_KG, g = GRAVITY) {
   return { speedMs, flightS, apexM: rangeM / 4, energyJ, bigMacs: energyJ / BIG_MAC_J };
 }
 
+export const HOME_THRESHOLD_M = 1000;
+
+/**
+ * Trebuchet range from `from` to the route's last point `end`, rounded to the
+ * km. Null (no siege needed) when either is missing or the straight line is
+ * under HOME_THRESHOLD_M, so a fix in the home cell counts as home (#106).
+ */
+export function trebuchetRange(from, end) {
+  if (!from || !end) return null;
+  const d = haversineM(from, end);
+  if (!Number.isFinite(d) || d < HOME_THRESHOLD_M) return null;
+  return Math.round(d / 1000) * 1000;
+}
+
 /** Launch speed as "3,565 km/h (990 m/s)" or "2,215 mph (990 m/s)"; "unknown" if not a speed. */
 export function formatSpeed(speedMs, unit, locale) {
   if (!Number.isFinite(speedMs) || speedMs < 0) return "unknown";
