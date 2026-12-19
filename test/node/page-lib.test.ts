@@ -252,6 +252,16 @@ describe("spherical cow", () => {
     expect(over.ringPercent).toBe(100);
     expect(lib.frodoProgress(NaN)).toBeNull();
   });
+  it("needs no trebuchet when home, or under the threshold", () => {
+    const home = [43.0, -79.0];
+    expect(lib.trebuchetRange(home, home)).toBeNull();
+    expect(lib.trebuchetRange([43.005, -79.0], home)).toBeNull(); // ~0.56 km
+    expect(lib.trebuchetRange(null, home)).toBeNull(); // no position
+    expect(lib.trebuchetRange(home, null)).toBeNull();
+    expect(lib.trebuchetRange([43.1, -79.0], home)).toBe(11000);
+    expect(lib.bananasTravelled(0)).toBe(0);
+    expect(lib.frodoProgress(0)).toMatchObject({ fraction: 0, percent: 0, ringPercent: 0, over: 0 });
+  });
   it("lays out the 45 degree parabola", () => {
     const g = lib.parabolaPath(320, 130, { left: 10, right: 10, top: 20, bottom: 30 });
     // Height limit: 4 * (130-20-30) = 320 > width 300, so the width limits: span 300.

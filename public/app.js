@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, formatSpeed, formatDuration, parabolaPath, bananasTravelled, frodoProgress,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, trebuchetRange, formatSpeed, formatDuration, parabolaPath, bananasTravelled, frodoProgress,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -285,7 +285,9 @@ function renderCow() {
   const body = $("cow-body");
   const started = hasStarted(state);
   const end = route?.line?.length ? route.line[route.line.length - 1] : null;
-  const range = started && end ? Math.round(haversineM(state.latest.cell, end) / 1000) * 1000 : null;
+  // Before departure there is no position: the launch point is the route's start.
+  const from = started ? state.latest.cell : route?.line?.[0];
+  const range = trebuchetRange(from, end);
   const rocket = rocketHome(range);
   body.replaceChildren();
   const add = (tag, text, cls) => {
@@ -300,13 +302,14 @@ function renderCow() {
     add("h3", "Trebuchet home");
     body.append(trebuchetSvg(range, rocket.apexM));
     add("p", `Launch speed ${formatSpeed(rocket.speedMs, unit)}. Flight time ${formatDuration(rocket.flightS)}. Energy: ${Math.round(rocket.bigMacs).toLocaleString()} Big Macs.`);
-  } else if (started) {
+  } else if (from && end) {
     add("h3", "Trebuchet home");
-    add("p", "Practically home already: no trebuchet needed.");
+    add("p", "No siege required: we're already in the castle.");
   }
-  const bananas = started ? bananasTravelled(state.drivenM) : null;
+  const driven = started ? state.drivenM : 0;
+  const bananas = bananasTravelled(driven);
   if (bananas != null) add("h3", `${bananas.toLocaleString()} \u{1F34C}`);
-  const frodo = started ? frodoProgress(state.drivenM) : null;
+  const frodo = frodoProgress(driven);
   if (frodo) {
     add("h3", "Frodo's walk");
     const row = document.createElement("div");
