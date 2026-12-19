@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026-12-17 | Tim and Claude | Proposed, from the design review (#1, #2) |
 | 2026-12-18 | Tim | Cloudflare resources are created by hand; the CI token is scoped to them and can create nothing (#13) |
+| 2026-12-18 | Tim and Claude | A place is a day-trip destination within a leg (`via`), not a separate leg or stop (#107) |
 
 ## Context
 
@@ -118,7 +119,8 @@ CREATE INDEX points_ts ON points(fix_ts);
 
 -- Trip data, loaded from the private trip-data repo; versioned
 CREATE TABLE route_versions (version INTEGER PRIMARY KEY, loaded_at INTEGER, active INTEGER);
-CREATE TABLE route_legs (version INTEGER, seq INTEGER, leg_id TEXT, geojson TEXT, length_m REAL);
+CREATE TABLE route_legs (version INTEGER, seq INTEGER, leg_id TEXT, geojson TEXT, length_m REAL,
+                         via TEXT);  -- JSON array of place region ids; NULL = none
 CREATE TABLE stops   (version INTEGER, seq INTEGER, region_id TEXT, route_m REAL);
 CREATE TABLE regions (version INTEGER, id TEXT, name TEXT, kind TEXT,  -- 'stop' | 'place'
                       south REAL, west REAL, north REAL, east REAL);
@@ -164,7 +166,7 @@ The page shows two separate lines. The **planned route** follows roads and comes
 - `stops.json`: planned stops in order. A stop may appear more than once.
 - `regions.json`: a box per region, each sized by hand to fit its place and aligned to the public grid. There are two kinds:
   - **stop**: on the route. Entering one resets the route position to it (see Stop anchoring).
-  - **place**: label only, such as a city we visit on a day trip. The page reads “In \<place>” instead of “Off the planned route”, and progress is unaffected.
+  - **place**: a day-trip destination we go to and come back from without staying, such as a city. It is not a stop, so it does not split a leg: Pickering → Newmarket → Pickering is one leg from Pickering to Pickering, going **via** Newmarket. Each leg records its places in order as `via`, and the page shows them under the leg. The page reads “In \<place>” instead of “Off the planned route”, and progress is unaffected.
 
   Pit stops and errands get no region at all.
 

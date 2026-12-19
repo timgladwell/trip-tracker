@@ -107,7 +107,7 @@ describe("step", () => {
   it("off-route gives null routeM and unchanged remainM; widens after 30 min", () => {
     // A long straight synthetic route with no regions (the sample route is too short for this).
     const coords = Array.from({ length: 41 }, (_, i) => ({ lat: 40 + i * 0.1, lon: -81 }));
-    const line: ActiveRoute = { version: 1, route: prepareRoute(coords), stops: [], regions: [] };
+    const line: ActiveRoute = { version: 1, route: prepareRoute(coords), stops: [], legs: [], regions: [] };
     const len = routeLength(line.route);
     const pt = (m: number, ts: number, dLon = 0) => {
       const q = pointAt(line.route, m);

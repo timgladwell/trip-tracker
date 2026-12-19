@@ -216,6 +216,28 @@ describe("GET /route", () => {
   });
 });
 
+describe("GET /route legs (#107)", () => {
+  it("lists each leg's day-trip destinations with names; none for an old route version", async () => {
+    const td = fixture();
+    td.route.legs[2] = { file: "03-base-b-base-a.geojson", via: ["stop-c"] };
+    await env.DB.batch(buildRouteStatements(td, 1, 1001).map((s) => env.DB.prepare(s.sql).bind(...s.params)));
+    const b = (await (await getRoute()).json()) as any;
+    expect(b.legs).toEqual([
+      { seq: 0, via: [] },
+      { seq: 1, via: [] },
+      { seq: 2, via: [{ id: "stop-c", name: "Stop C" }] },
+    ]);
+    // Leg `seq` runs from stops[seq] to stops[seq + 1].
+    expect(b.stops[2].name).toBe("Base B");
+    expect(b.stops[3].name).toBe("Base A");
+
+    await env.DB.exec("UPDATE route_legs SET via = NULL");
+    clearRouteCache();
+    const old = (await (await getRoute()).json()) as any;
+    expect(old.legs.map((l: any) => l.via)).toEqual([[], [], []]);
+  });
+});
+
 describe("caching", () => {
   it("/state sets Cache-Control", async () => {
     const r = await handleState(req("/state"), testEnv, null, NOW_MS);

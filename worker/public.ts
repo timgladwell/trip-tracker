@@ -172,6 +172,12 @@ export async function handleRoute(
       name: regionById.get(s.regionId)?.name ?? s.regionId,
       routeM: s.routeM,
     })),
+    // Leg `seq` runs from stops[seq] to stops[seq + 1]. `via` are its day-trip destinations in
+    // order (#107); empty for a leg without any, and for a route version loaded before they existed.
+    legs: active.legs.map((l, seq) => ({
+      seq,
+      via: l.via.map((id) => ({ id, name: regionById.get(id)?.name ?? id })),
+    })),
   };
   const res = json(body, 200, { "cache-control": CACHE_CONTROL, etag: `"${active.version}"` });
   if (cache) await cache.put(key, res.clone());
