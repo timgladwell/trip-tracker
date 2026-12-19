@@ -332,7 +332,7 @@ export function formatBuild(build, locale) {
   return { sha, short: sha ? sha.slice(0, 7) : null, deployed };
 }
 
-// "Assume a spherical cow": silly physics on the public numbers (issue #71).
+// "Details" (spherical cow): silly physics on the public numbers (issues #71, #95).
 // Frictionless, flat-Earth projectile maths; nothing here touches precise data.
 export const GRAVITY = 9.81; // m/s^2
 export const CAR_KG = 907; // a 2,000 lb car
@@ -351,28 +351,6 @@ export function rocketHome(rangeM, massKg = CAR_KG, g = GRAVITY) {
   return { speedMs, flightS, apexM: rangeM / 4, energyJ, bigMacs: energyJ / BIG_MAC_J };
 }
 
-/** The first `hour`:00 local time strictly after `now` (ms), as ms since the epoch. */
-export function nextLocalHour(now, hour = 18) {
-  const d = new Date(now);
-  d.setHours(hour, 0, 0, 0);
-  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
-  return d.getTime();
-}
-
-/** Average speed (m/s) to cover `remainM` between `now` and `deadline` (ms); null if no time or no distance. */
-export function speedToArrive(remainM, now, deadline) {
-  const s = (deadline - now) / 1000;
-  if (!Number.isFinite(remainM) || remainM < 0 || !(s > 0)) return null;
-  return remainM / s;
-}
-
-/** A speed in the page's unit: km/h or mph, no decimals. */
-export function formatSpeed(ms, unit) {
-  if (ms == null || !Number.isFinite(ms)) return "unknown";
-  const v = unit === "mi" ? (ms * 3600) / 1609.344 : (ms * 3.6);
-  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(v)} ${unit === "mi" ? "mph" : "km/h"}`;
-}
-
 /** Seconds as "2 min 23 s" (or "1 h 5 min" from an hour up). */
 export function formatDuration(s) {
   if (!Number.isFinite(s) || s < 0) return "unknown";
@@ -381,34 +359,51 @@ export function formatDuration(s) {
   return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`;
 }
 
-// Rough road-to-straight-line ratio for the "home by dinner" line. A rough
-// estimate, not a routed distance; #22 plans to use the same factor for new legs.
-export const ROAD_FACTOR = 1.25;
+export const BANANA_M = 0.1778; // 7 inches
+export const FRODO_M = 2863000; // the Shire to Mount Doom
+
+/** Whole bananas, laid end to end, along `drivenM`; null if that is not a distance. */
+export function bananasTravelled(drivenM) {
+  if (!Number.isFinite(drivenM) || drivenM < 0) return null;
+  return Math.round(drivenM / BANANA_M);
+}
+
+/** `drivenM` as a share of Frodo's walk: fraction (0..1, for a progress bar), percent, and percent past 100. */
+export function frodoProgress(drivenM, walkM = FRODO_M) {
+  if (!Number.isFinite(drivenM) || drivenM < 0) return null;
+  const percent = (drivenM / walkM) * 100;
+  return { fraction: Math.min(percent / 100, 1), percent, over: Math.max(percent - 100, 0) };
+}
 
 /**
- * Text lines for the panel. Pure; `now` is ms. `rangeM` is the straight line
- * from the current cell to the final stop, the same range the rocket uses.
- * Rocket lines are empty, and there is no dinner line, when there is no range.
+ * Geometry for the trebuchet drawing in a `width` x `height` box with
+ * `margin` {left,right,top,bottom}. A 45 degree flight is a parabola whose
+ * apex is a quarter of its range, so the drawing keeps one scale on both axes
+ * and uses the largest range that fits. The parabola is a quadratic Bezier
+ * (exact for a parabola) from `start` to `end` on the ground line. The span
+ * arrow sits below the ground, the apex marker rises from it. Null if the box
+ * is too small.
  */
-export function cowLines({ rangeM, now, unit }) {
-  const rocket = rocketHome(rangeM);
-  const rocketLines = rocket
-    ? [
-        `Launch at 45\u00b0 at ${formatSpeed(rocket.speedMs, unit)} (${Math.round(rocket.speedMs).toLocaleString()} m/s), ` +
-          `${formatDistance(rangeM, unit)} in a straight line.`,
-        `Flight time ${formatDuration(rocket.flightS)}, apex ${formatDistance(rocket.apexM, unit)} up.`,
-        `Energy: ${Math.round(rocket.energyJ / 1e6).toLocaleString()} MJ, about ${Math.round(rocket.bigMacs).toLocaleString()} Big Macs.`,
-      ]
-    : [];
-  const deadline = nextLocalHour(now);
-  const roadM = rangeM > 0 ? rangeM * ROAD_FACTOR : null;
-  const speed = speedToArrive(roadM, now, deadline);
-  const day = new Date(deadline).getDate() === new Date(now).getDate() ? "today" : "tomorrow";
-  const dinnerLine =
-    speed == null
-      ? null
-      : `Home by 6 pm ${day}: average ${formatSpeed(speed, unit)} over about ${formatDistance(roadM, unit)} straight back by road (estimated), no stops.`;
-  return { rocketLines, dinnerLine };
+export function parabolaPath(width, height, margin = { left: 12, right: 12, top: 20, bottom: 36 }) {
+  const availW = width - margin.left - margin.right;
+  const availH = height - margin.top - margin.bottom;
+  if (!(availW > 0) || !(availH > 0)) return null;
+  const span = Math.min(availW, 4 * availH);
+  const x0 = margin.left + (availW - span) / 2;
+  const x1 = x0 + span;
+  const ground = height - margin.bottom;
+  const rise = span / 4;
+  const midX = x0 + span / 2;
+  return {
+    span,
+    rise,
+    path: `M${x0} ${ground} Q${midX} ${ground - span / 2} ${x1} ${ground}`,
+    start: { x: x0, y: ground },
+    end: { x: x1, y: ground },
+    apex: { x: midX, y: ground - rise },
+    spanMarker: { x1: x0, x2: x1, y: ground + 16, labelX: midX, labelY: ground + 26 },
+    heightMarker: { x: midX, y1: ground, y2: ground - rise, labelX: midX + 6, labelY: ground - rise / 2 },
+  };
 }
 
 /**

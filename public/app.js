@@ -1,6 +1,6 @@
 import {
   chooseUnit, formatDistance, splitLine, cursorM, statusSentence, hasStarted,
-  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, cowLines,
+  dedupeLine, collapseStops, formatBuild, currentLeg, boundsAspect, mapHeightPx, headingDeg, sleighPose, MARKER, markerWidthFor, markerAtWidth, containShift, isNarrow, snapZoom, haversineM, rocketHome, formatDuration, parabolaPath, bananasTravelled, frodoProgress,
 } from "./lib.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -240,27 +240,77 @@ function renderPanel() {
   renderCow();
 }
 
-// Self-contained "spherical cow" section (issue #71): public numbers only.
-// Range is straight-line from the fuzzed cell to the route's last point.
+// "Details" section (issues #71, #95): public numbers only. Range is
+// straight-line from the fuzzed cell to the route's last point.
+const SVG_NS = "http://www.w3.org/2000/svg";
+function svgEl(name, attrs, text) {
+  const e = document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// The two end points are plain circles with ids so icons can replace them.
+function trebuchetSvg(rangeM, apexM) {
+  const W = 320, H = 140;
+  const g = parabolaPath(W, H);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "trebuchet", role: "img",
+    "aria-label": `A 45 degree flight of ${formatDistance(rangeM, unit)}, apex ${formatDistance(apexM, unit)} up` });
+  const line = (c, x1, y1, x2, y2) => svgEl("line", { class: c, x1, y1, x2, y2 });
+  svg.append(line("tb-ground", 0, g.start.y, W, g.start.y));
+  svg.append(svgEl("path", { class: "tb-arc", d: g.path }));
+  const m = g.spanMarker, h = g.heightMarker;
+  svg.append(line("tb-dim", m.x1, m.y, m.x2, m.y), line("tb-dim", m.x1, m.y - 4, m.x1, m.y + 4), line("tb-dim", m.x2, m.y - 4, m.x2, m.y + 4));
+  svg.append(svgEl("text", { class: "tb-label", x: m.labelX, y: m.labelY + 4, "text-anchor": "middle" }, formatDistance(rangeM, unit)));
+  svg.append(line("tb-dim", h.x, h.y1, h.x, h.y2));
+  svg.append(svgEl("text", { class: "tb-label", x: h.labelX, y: h.labelY + 4 }, formatDistance(apexM, unit)));
+  svg.append(svgEl("circle", { id: "tb-launch", class: "tb-end", cx: g.start.x, cy: g.start.y, r: 5 }));
+  svg.append(svgEl("circle", { id: "tb-target", class: "tb-end tb-home", cx: g.end.x, cy: g.end.y, r: 5 }));
+  svg.append(svgEl("circle", { class: "tb-apex", cx: g.apex.x, cy: g.apex.y, r: 2.5 }));
+  return svg;
+}
+
 function renderCow() {
   const body = $("cow-body");
+  const started = hasStarted(state);
   const end = route?.line?.length ? route.line[route.line.length - 1] : null;
-  const range = hasStarted(state) && end ? Math.round(haversineM(state.latest.cell, end) / 1000) * 1000 : null;
-  const { rocketLines, dinnerLine } = cowLines({ rangeM: range, now: Date.now(), unit });
+  const range = started && end ? Math.round(haversineM(state.latest.cell, end) / 1000) * 1000 : null;
+  const rocket = rocketHome(range);
   body.replaceChildren();
-  const section = (title, lines) => {
-    if (!lines.length) return;
-    const h = document.createElement("h3");
-    h.textContent = title;
-    body.append(h);
-    for (const t of lines) {
-      const p = document.createElement("p");
-      p.textContent = t;
-      body.append(p);
-    }
+  const add = (tag, text, cls) => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    if (cls) e.className = cls;
+    body.append(e);
+    return e;
   };
-  section("Rocket home", rocketLines.length ? rocketLines : [hasStarted(state) ? "Practically home already: no rocket needed." : "Needs a launch pad: wait for the trip to start."]);
-  section("Home by dinner", dinnerLine ? [dinnerLine] : []);
+  add("p", "Assuming a spherical cow,", "cow-intro");
+  if (rocket) {
+    add("h3", "Trebuchet home");
+    body.append(trebuchetSvg(range, rocket.apexM));
+    add("p", `Flight time ${formatDuration(rocket.flightS)}. Energy: ${Math.round(rocket.bigMacs).toLocaleString()} Big Macs.`);
+  } else if (started) {
+    add("h3", "Trebuchet home");
+    add("p", "Practically home already: no trebuchet needed.");
+  }
+  const bananas = started ? bananasTravelled(state.drivenM) : null;
+  if (bananas != null) {
+    add("h3", "Bananas travelled");
+    add("p", `About ${bananas.toLocaleString()} bananas, laid end to end.`);
+  }
+  const frodo = started ? frodoProgress(state.drivenM) : null;
+  if (frodo) {
+    add("h3", "Frodo's walk");
+    const bar = document.createElement("progress");
+    bar.max = 1;
+    bar.value = frodo.fraction;
+    bar.setAttribute("aria-label", "Share of Frodo's walk from the Shire to Mount Doom");
+    body.append(bar);
+    const pct = (n) => `${Math.round(n).toLocaleString()}%`;
+    add("p", frodo.over > 0
+      ? `${pct(frodo.percent)} of the way from the Shire to Mount Doom (${formatDistance(2863000, unit)}): we've out-walked Frodo by ${pct(frodo.over)}.`
+      : `${pct(frodo.percent)} of the way from the Shire to Mount Doom (${formatDistance(2863000, unit)}).`);
+  }
 }
 
 // Default: the leg we are on (stop behind, stop ahead, progress between).
