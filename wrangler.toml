@@ -35,7 +35,7 @@ binding = "CF_VERSION_METADATA"
 # Workers Logs (#53): every invocation, with its cpuTimeMs and wallTimeMs, kept
 # a few days on the free plan. Invocation logs hold the request's URL, headers
 # (so client IPs) and some cf fields, never bodies, so no coordinates. Prod's
-# setting is decided from what dev shows.
+# Workers Logs are on the same way (decided from dev, 2026-12-19).
 [env.dev.observability]
 enabled = true
 head_sampling_rate = 1
@@ -60,10 +60,21 @@ vars = { DELAY_SECONDS = "3600" }
 [env.prod.version_metadata]
 binding = "CF_VERSION_METADATA"
 
+# Same as dev: invocation logs record URL, headers and CPU time, never bodies,
+# so no location reaches them (#53).
+[env.prod.observability]
+enabled = true
+head_sampling_rate = 1
+
+[env.prod.observability.logs]
+enabled = true
+invocation_logs = true
+
 [[env.prod.d1_databases]]
 binding = "DB"
 database_name = "trip-prod"
-# Created by hand the same way as dev, at Gate 2; its database_id goes here.
+# Created by hand the same way as dev, at Gate 2 (#17). The id isn't secret.
+database_id = "ac9173b2-52bb-4a0b-a389-c81e057372bd"
 migrations_dir = "migrations"
 
 # No routes here: Tim attaches prod's custom domains in the dashboard at Gate 2.
