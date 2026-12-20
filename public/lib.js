@@ -310,7 +310,7 @@ export const MARKER = {
 // is in view (it would cover too much map on a phone), large when zoomed in so
 // the faces are recognisable (#88). Interpolated between entries, clamped at
 // both ends. Tune the numbers here only.
-export const MARKER_WIDTH_BY_ZOOM = [[6, 50], [8, 100], [10, 135], [12, 160]];
+export const MARKER_WIDTH_BY_ZOOM = [[6, 50], [8, 120], [10, 155], [12, 170]];
 
 // Screens at least this wide (CSS px) are "wide": the whole route is fitted at
 // the closest half step that contains it, and the marker is drawn larger. Below

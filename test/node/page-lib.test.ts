@@ -377,12 +377,12 @@ describe("marker size by zoom", () => {
   it("looks up the table, interpolating and clamping", () => {
     expect(lib.markerWidthForZoom(3)).toBe(50);
     expect(lib.markerWidthForZoom(6)).toBe(50);
-    expect(lib.markerWidthForZoom(7)).toBe(75);
-    expect(lib.markerWidthForZoom(8)).toBe(100);
-    expect(lib.markerWidthForZoom(9)).toBe(117.5);
-    expect(lib.markerWidthForZoom(10)).toBe(135);
-    expect(lib.markerWidthForZoom(11)).toBe(147.5);
-    expect(lib.markerWidthForZoom(16)).toBe(160);
+    expect(lib.markerWidthForZoom(7)).toBe(85);
+    expect(lib.markerWidthForZoom(8)).toBe(120);
+    expect(lib.markerWidthForZoom(9)).toBe(137.5);
+    expect(lib.markerWidthForZoom(10)).toBe(155);
+    expect(lib.markerWidthForZoom(11)).toBe(162.5);
+    expect(lib.markerWidthForZoom(16)).toBe(170);
     expect(lib.markerWidthForZoom(NaN)).toBe(50);
   });
   it("scales size and nose anchors together", () => {
