@@ -42,13 +42,13 @@ jobs:
         run: npx wrangler d1 migrations apply DB --env "$E" --remote
       - name: Deploy
         run: npx wrangler deploy --env "$E" --var GIT_SHA:${{ github.sha }} 2>&1 | tee deploy.log
-      # TEMPORARY(until: 2026-12-21, issue: #17): falls back to DEV_INGEST_TOKEN
-      # until dev's secret is renamed INGEST_TOKEN (names inside an environment
-      # carry no prefix, like DEPLOYED_URL).
+      # Fails rather than set an empty token, which would lock Overland out.
       - name: Set the Overland ingest token
         env:
-          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN || secrets.DEV_INGEST_TOKEN }}
-        run: printf '%s' "$INGEST_TOKEN" | npx wrangler secret put INGEST_TOKEN --env "$E"
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+        run: |
+          [ -n "$INGEST_TOKEN" ] || { echo "No INGEST_TOKEN secret on the $E environment" >&2; exit 1; }
+          printf '%s' "$INGEST_TOKEN" | npx wrangler secret put INGEST_TOKEN --env "$E"
       # The environment's DEPLOYED_URL when set (prod's custom domain), else the
       # workers.dev address the deploy printed. Prod has no workers.dev address,
       # so its first deploy, before the domain is attached, checks nothing.

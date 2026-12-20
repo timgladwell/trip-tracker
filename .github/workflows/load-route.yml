@@ -64,8 +64,7 @@ jobs:
           fi
       - name: Recompute derived fields
         env:
-          # TEMPORARY(until: 2026-12-21, issue: #17): see deploy.yml.
-          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN || secrets.DEV_INGEST_TOKEN }}
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
           DEPLOYED_URL: ${{ vars.DEPLOYED_URL }}
         run: |
           [ -n "$DEPLOYED_URL" ] || { echo "Set the DEPLOYED_URL variable on the $E environment to its address" >&2; exit 1; }
