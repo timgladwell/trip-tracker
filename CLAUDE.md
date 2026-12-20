@@ -11,7 +11,7 @@ branches, PRs and commits:
 
 ## Purpose
 
-A throwaway public page, `trip.zerpzorp.com`, showing friends and family
+A throwaway public page showing friends and family
 roughly where Tim is on the Christmas 2026 road trip, how far has been driven,
 and about how far is left. Everything public is fuzzed to about 10 km and at
 least an hour old. It is torn down after the trip. The design is
@@ -25,9 +25,11 @@ children.
   Tim, in their issues. Claude never runs `wrangler` against Cloudflare
   (`deploy`, `login`, `--remote`, `d1 create`, `secret put`, `--env dev|prod`)
   outside a step a gate approved, and never creates or changes API tokens.
-- **The zerpzorp.com zone is shared with Tim's homelab setup.** No zone or DNS
-  change, ever, except the one `trip.zerpzorp.com` hostname that Tim attaches
-  at Gate 2.
+- **Every zone on the Cloudflare account belongs to something else** (the
+  homelab setup, personal sites). No zone or DNS change, ever, except the prod
+  Worker's custom domains, which Tim attaches at Gate 2. Which hostnames those
+  are is recorded only on Cloudflare and in the `prod` environment's
+  `DEPLOYED_URL`, so docs and code never name them.
 - **No precise location is stored or served.** Fixes are snapped to the 1 km
   private and 11 km public grids inside `POST /ping`; only the public cells,
   at least `DELAY_SECONDS` old, leave the Worker.

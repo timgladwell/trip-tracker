@@ -11,10 +11,11 @@
 | 2026-12-17 | Tim and Claude | Proposed, from the design review (#1, #2) |
 | 2026-12-18 | Tim | Cloudflare resources are created by hand; the CI token is scoped to them and can create nothing (#13) |
 | 2026-12-18 | Tim and Claude | A place is a day-trip destination within a leg (`via`), not a separate leg or stop (#107) |
+| 2026-12-19 | Tim | Prod is served from custom domains on zones other than zerpzorp.com, and no doc names them, so a hostname change touches no file (#17) |
 
 ## Context
 
-A public page at `trip.zerpzorp.com` shows friends and family roughly where we are on the ~2,000-mile Christmas loop, how far we've driven, and about how far is left. We leave on Sunday, December 20, 2026. The iPhone posts location to a Cloudflare Worker, which snaps each fix to coarse grids the moment it arrives, so no precise coordinates are ever stored. A static Leaflet page draws the planned route and the actual fuzzed trail, using only data at least an hour old. It costs nothing, the homelab isn’t involved, and it gets thrown away after the trip.
+A public page shows friends and family roughly where we are on the ~2,000-mile Christmas loop, how far we've driven, and about how far is left. We leave on Sunday, December 20, 2026. The iPhone posts location to a Cloudflare Worker, which snaps each fix to coarse grids the moment it arrives, so no precise coordinates are ever stored. A static Leaflet page draws the planned route and the actual fuzzed trail, using only data at least an hour old. It costs nothing, the homelab isn’t involved, and it gets thrown away after the trip.
 
 **Goals**
 
@@ -46,7 +47,7 @@ The trip is a loop of roughly 2,000 miles from Akron through Ontario and western
 | Route data | Kept out of the public repo |
 | Device | iPhone, plugged in for the whole drive, with a North America data plan |
 | Cost | $0: stays within the Cloudflare free plan; no per-ping devices such as the inReach |
-| Domain | Served from `trip.zerpzorp.com`. zerpzorp.com is shared with the homelab setup, so changes on Cloudflare are kept to a minimum and need human approval |
+| Domain | Served from one or more Worker custom domains on zones Tim already has on Cloudflare. Every zone on the account belongs to something else (zerpzorp.com to the homelab setup), so changes on Cloudflare are kept to a minimum and need human approval. The hostnames live only on Cloudflare and in the `prod` environment's `DEPLOYED_URL`, so changing them touches no file |
 | Homelab | Stays unreachable from the internet; this project doesn't touch it |
 | Lifetime | Christmas 2026 trip only. Data exported as a keepsake, then everything torn down; it can be redeployed from GitHub |
 
@@ -211,7 +212,7 @@ The opening view fits the whole route, which covers Ohio, southern Ontario and w
 
 ### Repositories, environments and operations
 
-There are two repos and two Cloudflare environments. Every Cloudflare change is deliberately small, because zerpzorp.com is shared with the homelab setup.
+There are two repos and two Cloudflare environments. Every Cloudflare change is deliberately small, because every zone on the account belongs to something else.
 
 | Repo | Visibility | Holds |
 | --- | --- | --- |
@@ -226,20 +227,20 @@ public/        index.html, app.js (no trip data)
 migrations/    0001_init.sql
 scripts/       kml-to-geojson, load-route, recompute, replay (GPX -> Overland batches), screenshot
 test/          unit tests + synthetic fixtures
-wrangler.toml  env.dev (workers.dev) and env.prod (trip.zerpzorp.com), each with its own D1
+wrangler.toml  env.dev (workers.dev) and env.prod (custom domains), each with its own D1
 ```
 
 | Environment | Address | D1 | Used for |
 | --- | --- | --- | --- |
 | local | `wrangler dev` on the build machine | Local SQLite | Unit tests, replays, screenshots; no Cloudflare access needed |
 | dev | `*.workers.dev` | `trip-dev` | Real-phone tests and errand drives |
-| prod | `trip.zerpzorp.com` | `trip-prod` | The trip |
+| prod | Custom domains attached by Tim | `trip-prod` | The trip |
 
 **Limits on what touches Cloudflare**
 
-- Tim creates each environment's Worker and D1 database by hand. The GitHub Actions API token can deploy only that Worker, and can write D1 (Cloudflare scopes D1 only account-wide). It can't create or delete Workers and has no zone or DNS permissions. Letting CI create resources would need an Admin token, and a mistake with one could reach the zerpzorp.com setup, which we can't easily rebuild.
-- The dev environment uses only a `workers.dev` address, so it never touches the zerpzorp.com zone.
-- Attaching `trip.zerpzorp.com` to the prod Worker is the only step that changes the zone. It’s done once, at Gate 2 (see `CLAUDE.md`, Boundaries), and only adds the one hostname. No existing DNS records are changed.
+- Tim creates each environment's Worker and D1 database by hand. The GitHub Actions API token can deploy only that Worker, and can write D1 (Cloudflare scopes D1 only account-wide). It can't create or delete Workers and has no zone or DNS permissions. Letting CI create resources would need an Admin token, and a mistake with one could reach the zones on the account, including the zerpzorp.com setup, which we can't easily rebuild.
+- The dev environment uses only a `workers.dev` address, so it never touches a zone.
+- Attaching the custom domains to the prod Worker is the only step that changes a zone. It’s done by Tim in the dashboard at Gate 2 (see `CLAUDE.md`, Boundaries), and each adds only its own new hostname. No existing DNS records are changed.
 - Claude never creates Cloudflare tokens, never changes zone settings, and doesn’t run `wrangler` against Cloudflare outside the steps a gate approved.
 
 **Secrets**
@@ -262,7 +263,7 @@ The design trades precision for privacy on purpose: every public number is about
 | Risk | Mitigation |
 | --- | --- |
 | Not enough time before Sunday | Cut scope as planned in #1; dev `workers.dev` address as the fallback |
-| A Cloudflare change affects the homelab’s zerpzorp.com setup | Token has no zone permissions; dev uses `workers.dev`; the one zone step is done by Tim at Gate 2 |
+| A Cloudflare change affects another zone’s setup, such as the homelab’s zerpzorp.com | Token has no zone permissions; dev uses `workers.dev`; the one zone step is done by Tim at Gate 2 |
 | iOS cuts back Overland’s background updates | Errand drive on dev before leaving; OwnTracks as the fallback |
 | Free-plan limits (rows read, CPU time) | Edge cache on `/state`; precomputed route distances; quotas reset at 00:00 UTC |
 | Usage limits during the build | Small task specs; most work goes to Sonnet and Haiku |
