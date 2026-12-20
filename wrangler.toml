@@ -73,7 +73,8 @@ invocation_logs = true
 [[env.prod.d1_databases]]
 binding = "DB"
 database_name = "trip-prod"
-# Created by hand the same way as dev, at Gate 2; its database_id goes here.
+# Created by hand the same way as dev, at Gate 2 (#17). The id isn't secret.
+database_id = "ac9173b2-52bb-4a0b-a389-c81e057372bd"
 migrations_dir = "migrations"
 
 # No routes here: Tim attaches prod's custom domains in the dashboard at Gate 2.
