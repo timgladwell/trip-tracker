@@ -10,7 +10,7 @@ export interface Env {
   INGEST_TOKEN?: string;
   /** "on" enables /admin/test-run; set for dev only. */
   TEST_RUNS?: string;
-  /** Commit deployed, passed by deploy-dev; unset locally. */
+  /** Commit deployed, passed by deploy.yml; unset locally. */
   GIT_SHA?: string;
   CF_VERSION_METADATA?: { id: string; tag: string; timestamp: string };
 }

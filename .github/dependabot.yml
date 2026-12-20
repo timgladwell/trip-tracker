@@ -1,7 +1,7 @@
 # Weekly update PRs. Minor and patch updates are grouped into one PR per
 # ecosystem, to merge on green CI; each major update comes as its own PR, so
 # one that can't land (a peer conflict, a breaking change) doesn't block the
-# rest (#65). Merging deploys dev (deploy workflow runs on every merge to main).
+# rest (#65). Merging deploys dev (deploy.yml runs on every merge to main).
 version: 2
 updates:
   - package-ecosystem: github-actions
