@@ -14,6 +14,8 @@ header comment of `worker/route.ts`; a worked example is
 
 ## Pre-checks
 
+- **Note a restore point** before a dev or prod apply: the UTC time, or a
+  Time Travel bookmark ([reset or restore drive data](reset-or-restore-drive-data.md)).
 - **trip-data is checked out** and its state is clean (`git status`), so a
   diff after a rerun is the change and nothing else. Never copy anything from
   it into this repo, its issues or its PRs: they are public.
