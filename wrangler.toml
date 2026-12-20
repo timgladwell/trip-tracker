@@ -63,7 +63,5 @@ database_name = "trip-prod"
 # Created by hand the same way as dev, at Gate 2; its database_id goes here.
 migrations_dir = "migrations"
 
-# Gate 2: Tim attaches the custom domain; do not enable without approval
-# [[env.prod.routes]]
-# pattern = "trip.zerpzorp.com"
-# custom_domain = true
+# No routes here: Tim attaches prod's custom domains in the dashboard at Gate 2.
+# Declaring them would need zone permissions on CI's token, which it doesn't have.
