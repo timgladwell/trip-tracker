@@ -2,7 +2,8 @@
 # D1 database: stage 5 of docs/runbooks/load-trip-data.md. Manual only; prod
 # only at Gate 2 (#17) or after it. It applies
 # the SQL already committed under trip-data's processed/, so D1 always matches
-# a file in source control, then reruns recompute until done.
+# a file in source control, then reruns recompute until done. Fails if the recorded
+# drive changed in between.
 name: Load route
 run-name: Load route (${{ inputs.environment }})
 on:
@@ -48,6 +49,17 @@ jobs:
       - run: npx -y npm@11 ci
       - name: Validate the committed processed files
         run: node scripts/validate-trip-data.mjs trip-data
+      # What a load must leave alone, summed up before and compared after. The
+      # totals are of private coordinates: they stay in files, never in the log.
+      - name: Fingerprint the recorded drive
+        run: |
+          q() { npx wrangler d1 execute DB --env "$E" --remote --json --command "$1"; }
+          q "SELECT COALESCE(MAX(id), 0) AS id, COALESCE(MAX(fix_ts), 0) AS ts FROM fine_points" > "$RUNNER_TEMP/max.json" \
+            || { echo "Reading the recorded drive failed" >&2; exit 1; }
+          read -r maxId maxTs < <(jq -r '.[0].results[0] | "\(.id) \(.ts)"' "$RUNNER_TEMP/max.json")
+          node scripts/drive-copy.mjs fingerprint "$maxId" "$maxTs" > "$RUNNER_TEMP/fingerprint.sql"
+          q "$(cat "$RUNNER_TEMP/fingerprint.sql")" > "$RUNNER_TEMP/before.json" \
+            || { echo "Reading the recorded drive failed" >&2; exit 1; }
       # Skips a version D1 already has, so the workflow can be rerun (e.g. after
       # a failed recompute) without tripping route_versions' primary key.
       - name: Apply the newest route SQL
@@ -74,3 +86,11 @@ jobs:
             echo "$r" | grep -q '"done":true' && exit 0
           done
           echo "recompute did not finish" >&2; exit 1
+      - name: Check the recorded drive is unchanged
+        shell: bash # pipefail, so a failed comparison fails through tee
+        run: |
+          npx wrangler d1 execute DB --env "$E" --remote --json \
+            --command "$(cat "$RUNNER_TEMP/fingerprint.sql")" > "$RUNNER_TEMP/after.json" \
+            || { echo "Reading the recorded drive failed" >&2; exit 1; }
+          node scripts/drive-copy.mjs compare "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
