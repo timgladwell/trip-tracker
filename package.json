@@ -12,10 +12,10 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
-    "@cloudflare/workers-types": "^5.20261216.1",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.176.2"
   },
   "dependencies": {
     "leaflet": "1.9"
