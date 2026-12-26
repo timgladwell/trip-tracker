@@ -84,3 +84,5 @@ header comment of `worker/route.ts`; a worked example is
   page, with the stops where expected and the repeated base showing twice.
 - After a gated apply, the environment's `/route` returns the new version and
   the PR or gate issue records the version number and what was checked.
+- The `Load route` run compares the recorded drive before and after, and fails
+  if `fine_points` or `points` changed.
