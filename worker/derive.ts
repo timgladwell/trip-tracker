@@ -11,7 +11,13 @@ export const LOOKAHEAD_M = 150_000;
 export const MAX_OFF_M = 25_000;
 /** After this long off-route (seconds), the search widens to the whole route ahead. */
 export const OFF_ROUTE_WIDEN_S = 1800;
-export type DeriveState = { cursorM: number; offSince: number | null; visited: string[] };
+export type DeriveState = {
+  cursorM: number;
+  offSince: number | null;
+  visited: string[];
+  /** Route position of the last stop anchored to. Absent in state stored before #120. */
+  reachedM: number;
+};
 
 /**
  * How far ahead of the cursor one update may move it (#42): the position of the second stop
@@ -35,7 +41,7 @@ export type DerivePoint = {
 
 export type DeriveOut = { region: string | null; routeM: number | null; remainM: number };
 
-export const initialState = (): DeriveState => ({ cursorM: 0, offSince: null, visited: [] });
+export const initialState = (): DeriveState => ({ cursorM: 0, offSince: null, visited: [], reachedM: 0 });
 
 export function step(
   route: ActiveRoute,
@@ -51,17 +57,22 @@ export function step(
 
   let cursorM = s.cursorM;
   let offSince = s.offSince;
+  let reachedM = s.reachedM ?? 0;
   let routeM: number | null = null;
 
   if (found?.kind === 'stop') {
+    // Never anchor behind the last stop reached: passing back through an earlier stop would
+    // undo progress, and the forward limit could then keep it stuck there (#120). Returning
+    // to that same stop, as on a day trip, still resets to it.
     const occ = nearestOccurrence(
       route.stops
-        .filter((x) => x.regionId === found.id && x.routeM <= limitM)
+        .filter((x) => x.regionId === found.id && x.routeM >= reachedM && x.routeM <= limitM)
         .map((x) => x.routeM),
       cursorM,
     );
     if (occ !== null) {
       cursorM = occ;
+      reachedM = occ;
       routeM = occ;
       offSince = null;
     }
@@ -87,7 +98,7 @@ export function step(
   }
 
   return {
-    state: { cursorM, offSince, visited },
+    state: { cursorM, offSince, visited, reachedM },
     out: { region, routeM, remainM: total - cursorM },
   };
 }

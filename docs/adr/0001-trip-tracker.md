@@ -12,6 +12,7 @@
 | 2026-12-18 | Tim | Cloudflare resources are created by hand; the CI token is scoped to them and can create nothing (#13) |
 | 2026-12-18 | Tim and Claude | A place is a day-trip destination within a leg (`via`), not a separate leg or stop (#107) |
 | 2026-12-19 | Tim | Prod is served from custom domains on zones other than zerpzorp.com, and no doc names them, so a hostname change touches no file (#17) |
+| 2026-12-26 | Tim | Stop anchoring never moves progress back past the last stop reached (#120) |
 
 ## Context
 
@@ -178,7 +179,7 @@ A load script turns these files into a new route version in D1 and marks it acti
 - **On the route** (within 25 km): set `route_m` and move the cursor forward.
 - **Off the route:** set `route_m = NULL` and leave the cursor where it is. The page says "Off the planned route". If the car stays off the route for more than 30 minutes, widen the search to the whole route ahead of the cursor, so a skipped leg gets picked up again.
 
-**Stop anchoring.** Entering a planned stop’s region sets the cursor to that stop’s position on the route, backward or forward. Where a stop appears twice on the loop, it uses the occurrence nearest the current cursor.
+**Stop anchoring.** Entering a planned stop’s region sets the cursor to that stop’s position on the route, backward or forward. Where a stop appears twice on the loop, it uses the occurrence nearest the current cursor. It never moves the cursor back past the last stop reached: passing back through an earlier stop leaves progress alone, while returning to that last stop, as on a day trip, still resets to it.
 
 Example: a day trip out and back from a base stop, to somewhere near the next leg out of that base. While we’re there, the forward snap may pull the cursor ahead. Driving back into the base stop’s region resets it. At worst, “left to go” reads low for that afternoon.
 
