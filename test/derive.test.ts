@@ -91,9 +91,10 @@ describe("step", () => {
   });
 
   it("day trip out and back: moves ahead while out, returns to the stop on re-entry", () => {
-    let s: DeriveState = { cursorM: stopM(1), offSince: null, visited: ["base-a"] };
+    let s: DeriveState = { cursorM: stopM(1), offSince: null, visited: ["base-a"], reachedM: 0 };
     const a = step(route, s, at(stopM(1), T0));
     expect(a.out.routeM).toBe(stopM(1));
+    expect(a.state.reachedM).toBe(stopM(1));
     s = a.state;
     const out = step(route, s, at(stopM(1) + 60_000, T0 + 3600));
     expect(out.out.routeM!).toBeGreaterThan(stopM(1) + 50_000);
@@ -102,6 +103,15 @@ describe("step", () => {
     expect(back.out.region).toBe("base-a");
     expect(back.out.routeM).toBe(stopM(1));
     expect(back.out.remainM).toBeCloseTo(total - stopM(1), 6);
+    expect(back.state.reachedM).toBe(stopM(1));
+  });
+
+  it("treats a stored state without reachedM as 0 (#120)", () => {
+    // As saved before the field existed: the stop behind the cursor still anchors.
+    const old = { cursorM: stopM(1) + 60_000, offSince: null, visited: [] } as unknown as DeriveState;
+    const r = step(route, old, at(stopM(1), T0));
+    expect(r.out.routeM).toBe(stopM(1));
+    expect(r.state.reachedM).toBe(stopM(1));
   });
 
   it("off-route gives null routeM and unchanged remainM; widens after 30 min", () => {
@@ -225,6 +235,24 @@ describe("ingest derivation", () => {
     expect(await run(1000)).toBe(7);
     expect(await rows()).toEqual(chunked);
     expect(await run(3)).toBe(7); // idempotent
+    expect(await rows()).toEqual(chunked);
+  });
+
+  it("chunked recompute carries the last stop reached across chunks (#120)", async () => {
+    // Out to the second stop, then a fix back at the start.
+    const ms: number[] = [];
+    for (let m = 30_000; m < stopM(1); m += 30_000) ms.push(m);
+    ms.push(stopM(1), stopM(0));
+    await post(ms.map((m, i) => [m, T0 + i * 600]));
+
+    while (!(await recomputeChunk(env.DB, { limit: 1 })).done);
+    const chunked = await rows();
+    const last = chunked[chunked.length - 1].route_m as number | null;
+    expect(last === null || last >= stopM(1)).toBe(true);
+    expect(JSON.parse((await stateVal("derive"))!).state.reachedM).toBeGreaterThanOrEqual(stopM(1));
+
+    await env.DB.exec("DELETE FROM state WHERE key IN ('derive', 'recompute_progress')");
+    await recomputeChunk(env.DB, { limit: 1000 });
     expect(await rows()).toEqual(chunked);
   });
 
@@ -445,5 +473,85 @@ describe("forward limit is the second stop ahead (#42)", () => {
     expect(out.out.region).toBe("g");
     expect(out.state.cursorM).toBe(r.stops[1].routeM);
     expect(out.out.routeM).toBeNull();
+  });
+});
+
+// ---- Passing back through a stop already left (#120) ----------------------------------
+// Invented coordinates: A is the start, B about 220 km north of it, D about 250 km east.
+
+describe("progress never moves back past the last stop reached (#120)", () => {
+  type P = [number, number]; // lat, lon
+  const A: P = [40, -81];
+  const B: P = [42, -81];
+  const C: P = [41, -82.5];
+  const D: P = [40, -78];
+
+  /** Points every ~0.05 degrees along straight lines through the waypoints. */
+  const line = (...way: P[]) =>
+    way.slice(1).flatMap((to, i) => {
+      const from = way[i];
+      const n = Math.ceil(Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])) / 0.05);
+      return Array.from({ length: n + (i === way.length - 2 ? 1 : 0) }, (_, k) => ({
+        lat: from[0] + ((to[0] - from[0]) * k) / n,
+        lon: from[1] + ((to[1] - from[1]) * k) / n,
+      }));
+    });
+
+  /** A route through the waypoints, with a stop (and a region around it) at each named one. */
+  const planned = (way: P[], stops: [string, P][]): ActiveRoute => {
+    const coords = line(...way);
+    const prepared = prepareRoute(coords);
+    return {
+      version: 1,
+      route: prepared,
+      stops: stops.map(([regionId, [lat, lon]], seq) => ({
+        seq,
+        regionId,
+        routeM: prepared.cum[coords.findIndex((q) => Math.hypot(q.lat - lat, q.lon - lon) < 1e-6)],
+      })),
+      legs: [],
+      regions: stops.map(([id, [lat, lon]]) => ({
+        id,
+        name: id,
+        kind: "stop" as const,
+        south: lat - 0.1,
+        west: lon - 0.13,
+        north: lat + 0.1,
+        east: lon + 0.13,
+      })),
+    };
+  };
+
+  const run = (r: ActiveRoute, track: { lat: number; lon: number }[]) => {
+    let s = initialState();
+    return track.map((q, i) => {
+      const res = step(r, s, { fixTs: T0 + i * 240, fineLat: q.lat, fineLon: q.lon, cellLat: 0, cellLon: 0 });
+      s = res.state;
+      return { ...res.out, cursorM: s.cursorM };
+    });
+  };
+
+  const check = (r: ActiveRoute, out: ReturnType<typeof run>) => {
+    const stop = (id: string) => r.stops.find((x) => x.regionId === id)!.routeM;
+    const reached = out.findIndex((x) => x.region === "b");
+    expect(out[reached].routeM).toBe(stop("b"));
+    const after = out.slice(reached);
+    expect(after.some((x) => x.region === "a")).toBe(true);
+    for (let i = 1; i < after.length; i++) expect(after[i].cursorM).toBeGreaterThanOrEqual(after[i - 1].cursorM);
+    const last = out[out.length - 1];
+    expect(last.region).toBe("d");
+    expect(last.routeM).toBe(stop("d"));
+  };
+
+  it("a skipped stop and another road: passing through A does not undo B", () => {
+    const r = planned([A, C, B, [42, -78], D], [["a", A], ["c", C], ["b", B], ["d", D]]);
+    check(r, run(r, line(A, B, A, D)));
+  });
+
+  it("a planned return through A: progress never decreases after B", () => {
+    // The return runs ~4 km east of the way out, so the two are told apart.
+    const back: P = [40, -80.95];
+    const r = planned([A, B, [42, -80.95], back, D], [["a", A], ["b", B], ["d", D]]);
+    check(r, run(r, line(A, B, [42, -80.95], back, D)));
   });
 });
