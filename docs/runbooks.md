@@ -11,6 +11,7 @@ Running the system day to day, and responding when something happens.
 | Runbook | For |
 | --- | --- |
 | [Run a simulated drive](runbooks/run-a-simulated-drive.md) | Proving dev end to end with a simulated phone driving a route leg in real time |
+| [Rehearse a route change on dev](runbooks/rehearse-a-route-change-on-dev.md) | Trying a new route on dev against a copy of prod's recorded drive, then loading prod |
 | [Reset or restore drive data](runbooks/reset-or-restore-drive-data.md) | Clearing a recorded drive but keeping the route, or rolling D1 back with Time Travel |
 
 ## Maintenance
