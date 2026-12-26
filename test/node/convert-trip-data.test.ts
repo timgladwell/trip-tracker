@@ -205,6 +205,36 @@ describe("KML layouts", () => {
       ${dest("Home", -82, 41)}${dest("Base A", -81, 41.5)}${dest("Base B", -80, 42.5)}</Folder>`);
     expect(r.legs.map((l) => l.inputPoints)).toEqual([2, 4]);
   });
+  // Out from Home to Base, a day trip Base -> Town -> City -> Base, then back past Base to End.
+  const twice = (order: string[]) => {
+    const at: Record<string, string> = { Home: "-80,40", Base: "-80,41", Town: "-79.5,41.5", City: "-79,41", End: "-81,41" };
+    const pt = (n: string) => `<Placemark><name>${n}</name><Point><coordinates>${at[n]},0</coordinates></Point></Placemark>`;
+    // The first pass misses Base's point by about 1 km; the later pass goes exactly through it.
+    const line = "-80,40 -80,40.5 -80,40.99 -79.7,41.3 -79.5,41.5 -79.2,41.2 -79,41 -79.5,41 -80,41 -80.5,41 -81,41";
+    const coords = line.split(" ").map((c) => `${c},0`).join(" ");
+    return `<kml><Document><Folder><name>Stops</name>${["Home", "Base", "End"].map(pt).join("")}</Folder>
+      <Folder><name>Places</name>${["Town", "City"].map(pt).join("")}</Folder>
+      <Folder><name>Directions</name><Placemark><name>r</name><LineString><coordinates>${coords}</coordinates></LineString></Placemark>
+      ${order.map(pt).join("")}</Folder></Document></kml>`;
+  };
+
+  it("splits in order when the line passes nearer a stop on a later visit", async () => {
+    const d = sample();
+    writeFileSync(join(d, "kml/sample.kml"), twice(["Home", "Base", "Town", "City", "Base", "End"]));
+    const out = await convertTripData(d, { toleranceM: 0 });
+    expect(out.legs.map((l) => [l.file, l.inputPoints, l.via])).toEqual([
+      ["01-home-base.geojson", 3, []],
+      ["02-base-base.geojson", 7, ["town", "city"]],
+      ["03-base-end.geojson", 3, []],
+    ]);
+  });
+
+  it("errors when a destination is out of travel order, instead of placing it far from the line", async () => {
+    const d = sample();
+    writeFileSync(join(d, "kml/sample.kml"), twice(["Home", "Town", "Base", "City", "Base", "Town", "End"]));
+    await expect(convertTripData(d)).rejects.toThrow(/not pass within 5 km of destination \d, "(Town|Base|City)"/);
+  });
+
   it("uses the line ends when there is one LineString per segment", async () => {
     const r = await run(`<Folder><name>L</name>${line("-82,41,0 -81.5,41.2,0 -81,41.5,0")}${line("-81,41.5,0 -80,42.5,0")}
       ${dest("Home", -82, 41)}${dest("Base A", -81, 41.5)}${dest("Base B", -80, 42.5)}</Folder>`);

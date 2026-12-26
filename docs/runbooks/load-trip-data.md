@@ -35,9 +35,10 @@ header comment of `worker/route.ts`; a worked example is
    - One or more **directions layers** (any folder holding a LineString), the
      trip in travel order, as destinations. A layer may hold several
      destinations, as one LineString for the layer or one per segment; both
-     are handled (a single line is split at the vertex nearest each
-     destination, searching forward so a route passing a point twice splits in
-     order). Layers are read in the KML's document order and must join: the
+     are handled (a single line is split near each destination,
+     all placed together in travel order, so a route passing a point twice
+     splits correctly). List destinations in travel order: the converter stops
+     if the line doesn't pass within 5 km of one, in that order. Layers are read in the KML's document order and must join: the
      last destination of one is the first of the next, or the converter stops.
    - Stop order (`seq`) and one leg per segment between consecutive Stops
      destinations come from the directions layers; a stop visited twice just
