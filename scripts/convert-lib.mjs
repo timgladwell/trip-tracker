@@ -133,11 +133,65 @@ const sqDist = (a, b) => {
 };
 const same = (a, b) => a.lat === b.lat && a.lon === b.lon;
 
+/** Distance from p to the line on either side of vertex v (My Maps can leave long gaps between vertices). */
+function offLineKm(coords, v, p) {
+  const k = Math.cos((p.lat * Math.PI) / 180);
+  let best = sqDist(p, coords[v]);
+  for (const i of [v - 1, v]) {
+    const [a, b] = [coords[i], coords[i + 1]];
+    if (!a || !b) continue;
+    const [dx, dy] = [(b.lon - a.lon) * k, b.lat - a.lat];
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) continue;
+    const t = Math.max(0, Math.min(1, ((p.lon - a.lon) * k * dx + (p.lat - a.lat) * dy) / len2));
+    best = Math.min(best, sqDist(p, { lat: a.lat + t * (b.lat - a.lat), lon: a.lon + t * (b.lon - a.lon) }));
+  }
+  return Math.sqrt(best) * KM_PER_DEG;
+}
+
+/** A destination farther than this from the line at its split was matched wrongly, or is out of order. */
+const MAX_SPLIT_KM = 5;
+
+/**
+ * The vertex each destination splits a single line at: in travel order, the first at the line's
+ * start and the last at its end, with the smallest total squared distance over all of them.
+ * Placed together, not one at a time: where the line passes a town twice, that town's nearest
+ * vertex can be on the later pass, which leaves the destinations between the passes nowhere to go.
+ * Equal totals take the earlier vertex.
+ */
+function splitVertices(coords, dests) {
+  const n = coords.length;
+  // best[v]: smallest total for the destinations so far with the latest at a vertex <= v;
+  // from[i][v]: the vertex destination i takes to achieve it.
+  let best = new Float64Array(n); // destination 0 is at vertex 0
+  const from = [new Int32Array(n)];
+  for (let i = 1; i < dests.length - 1; i++) {
+    const next = new Float64Array(n);
+    const at = new Int32Array(n);
+    for (let v = 0; v < n; v++) {
+      const cost = best[v] + sqDist(coords[v], dests[i]);
+      if (v > 0 && next[v - 1] <= cost) {
+        next[v] = next[v - 1];
+        at[v] = at[v - 1];
+      } else {
+        next[v] = cost;
+        at[v] = v;
+      }
+    }
+    best = next;
+    from.push(at);
+  }
+  const idx = new Array(dests.length);
+  idx[0] = 0;
+  idx[dests.length - 1] = n - 1;
+  for (let i = dests.length - 2, v = n - 1; i > 0; i--) idx[i] = v = from[i][v];
+  return idx;
+}
+
 /**
  * One directions layer as a vertex path plus the vertex index of each destination. With one
  * LineString per segment (lines = destinations - 1) the boundaries are the line ends. With a
- * single LineString each intermediate destination splits at its nearest vertex, searching
- * forward from the previous split so a route passing a point twice splits in order.
+ * single LineString each intermediate destination splits at a vertex near it (splitVertices).
  */
 function layerPath(layer) {
   const { name, lines, destinations: dests } = layer;
@@ -155,13 +209,13 @@ function layerPath(layer) {
     throw new Error(`KML: directions layer "${name}" has ${lines.length} LineStrings for ${dests.length} destinations (expected 1 or ${dests.length - 1})`);
   }
   const coords = lines[0];
-  const idx = [0];
-  for (let i = 1; i < dests.length - 1; i++) {
-    let best = idx[i - 1];
-    for (let v = best; v < coords.length; v++) if (sqDist(coords[v], dests[i]) < sqDist(coords[best], dests[i])) best = v;
-    idx.push(best);
+  const idx = splitVertices(coords, dests);
+  const far = idx.findIndex((v, i) => offLineKm(coords, v, dests[i]) > MAX_SPLIT_KM);
+  if (far !== -1) {
+    throw new Error(
+      `KML: directions layer "${name}": the line does not pass within ${MAX_SPLIT_KM} km of destination ${far + 1}, "${dests[far].name}", in order (is the destination list in travel order?)`,
+    );
   }
-  idx.push(coords.length - 1);
   return { coords, idx };
 }
 
