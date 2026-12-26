@@ -1,0 +1,77 @@
+# Replaces dev's recorded drive with prod's, so a change can be rehearsed on
+# dev with real data (docs/runbooks/rehearse-a-route-change-on-dev.md). Route
+# tables are not copied. Manual only.
+#
+# This repo's Actions output is public and fine_points is the private 1 km
+# history: counts only in logs and the summary, no artifacts, no `set -x`.
+name: Copy prod drive to dev
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: copy-prod-drive
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # prod's environment, for its token: D1 permissions are account-wide, so it
+    # can write dev too (docs/runbooks/provision-an-environment.md). Reads of
+    # prod name --env prod; every write names --env dev.
+    environment: prod
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npx -y npm@11 ci
+      # Before any rows are read or written: the daily write limit is shared
+      # with prod's live ingest (MAX_WRITES in scripts/drive-copy-lib.mjs).
+      - name: Check the write budget
+        shell: bash # pipefail, so a failed guard fails through tee
+        run: |
+          # An hour old at least: dev's page is public and has no delay.
+          cutoff=$(( $(date +%s) - 3600 ))
+          echo "CUTOFF=$cutoff" >> "$GITHUB_ENV"
+          count() {
+            npx wrangler d1 execute DB --env "$1" --remote --json \
+              --command "$(node scripts/drive-copy.mjs count "$1" "$cutoff")" > "$RUNNER_TEMP/count-$1.json" \
+              || { echo "Counting $1's rows failed" >&2; exit 1; }
+          }
+          count prod
+          count dev
+          node scripts/drive-copy.mjs guard "$RUNNER_TEMP/count-prod.json" "$RUNNER_TEMP/count-dev.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      # wrangler's --json output holds the rows, or on failure may; never print it.
+      - name: Read prod's drive
+        run: |
+          npx wrangler d1 execute DB --env prod --remote --json \
+            --command "$(node scripts/drive-copy.mjs select "$CUTOFF")" > "$RUNNER_TEMP/drive.json" \
+            || { echo "Reading prod failed (output withheld)" >&2; exit 1; }
+      - name: Build the replacing SQL
+        run: node scripts/drive-copy.mjs build "$RUNNER_TEMP/drive.json" "$RUNNER_TEMP/drive.sql" > "$RUNNER_TEMP/counts.json"
+      # A SQL error can quote the statement, so this output is withheld too.
+      - name: Replace dev's drive
+        run: |
+          npx wrangler d1 execute DB --env dev --remote --file "$RUNNER_TEMP/drive.sql" \
+            > "$RUNNER_TEMP/load.log" 2>&1 \
+            || { echo "Loading dev failed (output withheld)" >&2; exit 1; }
+      - name: Check dev's row counts
+        run: |
+          npx wrangler d1 execute DB --env dev --remote --json \
+            --command "$(node scripts/drive-copy.mjs count dev "$CUTOFF")" > "$RUNNER_TEMP/after.json" \
+            || { echo "Counting dev's rows failed" >&2; exit 1; }
+          want=$(jq -cS . "$RUNNER_TEMP/counts.json")
+          got=$(jq -cS '.[0].results[0]' "$RUNNER_TEMP/after.json")
+          {
+            echo "Rows copied from prod: \`$want\`"
+            echo "Rows now in dev: \`$got\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$want" = "$got" ] || { echo "dev's row counts differ from the copy" >&2; exit 1; }
+      - name: Delete the temporary files
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/{count-prod.json,count-dev.json,drive.json,drive.sql,counts.json,load.log,after.json}
